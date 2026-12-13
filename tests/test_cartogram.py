@@ -55,13 +55,26 @@ class SizeTestCase(unittest.TestCase):
         sizes = cg.gdf["geom_size"].to_numpy()
         self.assertTrue(sizes[0] < sizes[1] < sizes[2])
 
+    def test_median_value_gets_median_area_radius(self):
+        cg = Cartogram(make_gdf(), size_column="pop")
+        cg.calculate_size()
+        lower_bound = np.sqrt(cg.gdf.geometry.area.median()) / 2
+        self.assertAlmostEqual(cg.gdf.at[1, "geom_size"], lower_bound)
+
+    def test_four_times_value_gives_twice_radius(self):
+        gdf = make_gdf()
+        gdf["pop"] = [10.0, 40.0, 20.0]
+        cg = Cartogram(gdf, size_column="pop")
+        cg.calculate_size()
+        self.assertAlmostEqual(cg.gdf.at[1, "geom_size"] / cg.gdf.at[0, "geom_size"], 2.0)
+
 
 class IndexTestCase(unittest.TestCase):
     def test_filtered_index_does_not_crash(self):
         cg = Cartogram(make_gdf(index=[7, 3, 9]), size_column="pop", time_limit=60)
         cg.solve_cartogram()
         self.assertEqual(len(cg.gdf), 3)
-        self.assertEqual(list(cg.gdf.index), [0, 1, 2])
+        self.assertEqual(list(cg.gdf.index), [7, 3, 9])
 
     def test_original_gdf_is_not_changed(self):
         original = make_gdf(index=[7, 3, 9])

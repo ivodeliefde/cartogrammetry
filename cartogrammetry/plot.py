@@ -62,7 +62,7 @@ class Map:
         self.preferred_label_font = "Quicksand-Regular.ttf"
         self.label_font = self.preferred_label_font
         self.label_font_path = os.path.join(tempfile.gettempdir(), self.preferred_label_font)
-        self.label_font_url = f"https://raw.githubusercontent.com/google/fonts/main/ofl/{self.preferred_label_font_family}/static/{self.preferred_label_font}"
+        self.label_font_url = "https://raw.githubusercontent.com/google/fonts/main/ofl/quicksand/Quicksand%5Bwght%5D.ttf"
         self.label_font_size = 6.5
         self.label_font_properties = fm.FontProperties(fname=self.label_font_path)
 

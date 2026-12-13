@@ -128,6 +128,8 @@ For each geometry in the GeoDataFrame we create 2 variables:
 
         """
         logging.debug("method add_coord_variables called")
+        self.gdf["_x"] = 0.0
+        self.gdf["_y"] = 0.0
         for i in range(self.gdf.shape[0]):
             self._coord_dict[i] = {}
             self._coord_dict[i]["x"] = p.LpVariable(f"x_{i}")

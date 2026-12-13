@@ -37,6 +37,7 @@ class Cartogram:
         """
         self.crs = gdf.crs
         self.gdf_original = gdf.reset_index(drop=True)
+        self._index = gdf.index
         self.gdf = self.gdf_original.to_crs(3857)
         self.size_column = size_column
         self.mode = mode
@@ -76,6 +77,7 @@ class Cartogram:
         dx = (minx + maxx) / 2 - (xs.min() + xs.max()) / 2
         dy = (miny + maxy) / 2 - (ys.min() + ys.max()) / 2
         self.gdf.geometry = gpd.points_from_xy(xs + dx, ys + dy)
+        self.gdf.index = self._index
 
     def calculate_size(self) -> None:
         """Calculate the size for each geometry based on a numeric column.
@@ -90,12 +92,8 @@ class Cartogram:
             self.gdf["geom_size"] = np.sqrt(self.gdf.geometry.area) / 2
         else:
             # A missing size_column raises KeyError here.
-            self.gdf["geom_size"] = (
-                np.sqrt(self.gdf.loc[:, self.size_column])
-                / 2
-                / self.gdf.loc[:, self.size_column].median()
-                * lower_bound
-            )
+            values = self.gdf.loc[:, self.size_column]
+            self.gdf["geom_size"] = np.sqrt(values / values.median()) * lower_bound
 
     def calculate_neighbors(self) -> None:
         """Calculate which geometries are adjacent to each other.
