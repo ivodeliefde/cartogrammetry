@@ -1,5 +1,6 @@
 import math
 import unittest
+from unittest import mock
 import pandas as pd
 import geopandas as gpd
 from shapely import wkt
@@ -78,6 +79,19 @@ class SolverTestCase(unittest.TestCase):
         s = Solver(gdf=self.gdf, mode=5, solve_msg=False)
         with self.assertRaises(ValueError):
             s.run()
+
+    def test_mode_four_generates_output(self):
+        s = Solver(gdf=self.gdf, gap_size=0.5, time_limit=300, mode=4, solve_msg=False)
+        s.run()
+        self.assertTrue("_x" in s.gdf.columns)
+        self.assertTrue("_y" in s.gdf.columns)
+
+    def test_no_solution_raises_runtime_error(self):
+        s = Solver(gdf=self.gdf, mode=1, solve_msg=False)
+        s.add_coord_variables()
+        with mock.patch.object(s.problem, "solve"):
+            with self.assertRaises(RuntimeError):
+                s.solve()
 
 
 if __name__ == "__main__":

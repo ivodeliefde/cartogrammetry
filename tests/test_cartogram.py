@@ -1,0 +1,104 @@
+import unittest
+
+import geopandas as gpd
+import numpy as np
+from shapely.geometry import box
+
+from cartogrammetry.cartogram import Cartogram
+from cartogrammetry.create import CircleCartogram, SquareCartogram
+
+
+def make_gdf(index=None):
+    """Three boxes: the first two touch each other, the third is far away."""
+    geoms = [box(0, 0, 1, 1), box(1, 0, 2, 1), box(5, 5, 6, 6)]
+    gdf = gpd.GeoDataFrame(
+        {"pop": [10.0, 20.0, 30.0]}, geometry=geoms, crs="EPSG:4326"
+    )
+    if index is not None:
+        gdf.index = index
+    return gdf
+
+
+class NeighborTestCase(unittest.TestCase):
+    def setUp(self):
+        self.cg = Cartogram(make_gdf(), size_column="pop")
+        self.cg.calculate_size()
+        self.cg.calculate_neighbors()
+
+    def test_touching_boxes_are_neighbors(self):
+        self.assertEqual(self.cg.gdf.at[0, "_neighbors"], "1")
+        self.assertEqual(self.cg.gdf.at[1, "_neighbors"], "0")
+
+    def test_far_box_has_no_neighbors(self):
+        self.assertEqual(self.cg.gdf.at[2, "_neighbors"], "")
+
+    def test_geometry_is_not_its_own_neighbor(self):
+        for i in range(3):
+            self.assertNotIn(str(i), self.cg.gdf.at[i, "_neighbors"].split(","))
+
+
+class SizeTestCase(unittest.TestCase):
+    def test_size_from_area_when_no_column(self):
+        cg = Cartogram(make_gdf())
+        cg.calculate_size()
+        expected = np.sqrt(cg.gdf.geometry.area) / 2
+        np.testing.assert_allclose(cg.gdf["geom_size"], expected)
+
+    def test_missing_size_column_raises(self):
+        cg = Cartogram(make_gdf(), size_column="pop2019")
+        with self.assertRaises(KeyError):
+            cg.calculate_size()
+
+    def test_larger_value_gives_larger_size(self):
+        cg = Cartogram(make_gdf(), size_column="pop")
+        cg.calculate_size()
+        sizes = cg.gdf["geom_size"].to_numpy()
+        self.assertTrue(sizes[0] < sizes[1] < sizes[2])
+
+
+class IndexTestCase(unittest.TestCase):
+    def test_filtered_index_does_not_crash(self):
+        cg = Cartogram(make_gdf(index=[7, 3, 9]), size_column="pop", time_limit=60)
+        cg.solve_cartogram()
+        self.assertEqual(len(cg.gdf), 3)
+        self.assertEqual(list(cg.gdf.index), [0, 1, 2])
+
+    def test_original_gdf_is_not_changed(self):
+        original = make_gdf(index=[7, 3, 9])
+        Cartogram(original, size_column="pop").solve_cartogram()
+        self.assertEqual(list(original.index), [7, 3, 9])
+
+
+class PlacementTestCase(unittest.TestCase):
+    def test_layout_is_centred_on_original_map(self):
+        gdf = make_gdf()
+        cg = Cartogram(gdf, size_column="pop", time_limit=60)
+        cg.solve_cartogram()
+        minx, miny, maxx, maxy = gdf.to_crs(3857).total_bounds
+        out_minx, out_miny, out_maxx, out_maxy = cg.gdf.total_bounds
+        self.assertAlmostEqual((out_minx + out_maxx) / 2, (minx + maxx) / 2, places=3)
+        self.assertAlmostEqual((out_miny + out_maxy) / 2, (miny + maxy) / 2, places=3)
+
+
+class CalculateTestCase(unittest.TestCase):
+    def test_circle_output_has_one_polygon_per_row(self):
+        cg = CircleCartogram(make_gdf(), size_column="pop", time_limit=60)
+        cg.calculate()
+        self.assertEqual(len(cg.gdf), 3)
+        self.assertTrue(all(g.geom_type == "Polygon" for g in cg.gdf.geometry))
+
+    def test_square_output_keeps_original_crs(self):
+        cg = SquareCartogram(make_gdf(), size_column="pop", time_limit=60)
+        cg.calculate()
+        self.assertEqual(cg.gdf.crs.to_epsg(), 4326)
+
+    def test_calculate_twice_gives_same_result(self):
+        cg = CircleCartogram(make_gdf(), size_column="pop", time_limit=60)
+        cg.calculate()
+        first = cg.gdf.geometry.area.to_numpy()
+        cg.calculate()
+        np.testing.assert_allclose(cg.gdf.geometry.area.to_numpy(), first)
+
+
+if __name__ == "__main__":
+    unittest.main()
