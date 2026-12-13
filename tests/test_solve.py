@@ -1,3 +1,4 @@
+import math
 import unittest
 import pandas as pd
 import geopandas as gpd
@@ -39,9 +40,10 @@ class SolverTestCase(unittest.TestCase):
             for n in s.gdf.at[i, "_neighbors"].split(","):
                 dx = abs(s.gdf.at[i, "geometry"].x - s.gdf.at[int(n), "geometry"].x)
                 dy = abs(s.gdf.at[i, "geometry"].y - s.gdf.at[int(n), "geometry"].y)
+                size = s.gdf.loc[[i, int(n)], "geom_size"].sum()
                 self.assertTrue(
-                    s.gdf.loc[[i, int(n)], "geom_size"].sum() == dx
-                    or s.gdf.loc[[i, int(n)], "geom_size"].sum() == dy,
+                    math.isclose(size, dx, abs_tol=1e-6)
+                    or math.isclose(size, dy, abs_tol=1e-6),
                     f"Solver returns incorrect distance between features {i} and {n}.",
                 )
 
@@ -65,11 +67,17 @@ class SolverTestCase(unittest.TestCase):
             for n in s.gdf.at[i, "_neighbors"].split(","):
                 dx = abs(s.gdf.at[i, "geometry"].x - s.gdf.at[int(n), "geometry"].x)
                 dy = abs(s.gdf.at[i, "geometry"].y - s.gdf.at[int(n), "geometry"].y)
+                size = s.gdf.loc[[i, int(n)], "geom_size"].sum()
                 self.assertTrue(
-                    s.gdf.loc[[i, int(n)], "geom_size"].sum() == dx
-                    or s.gdf.loc[[i, int(n)], "geom_size"].sum() == dy,
+                    math.isclose(size, dx, abs_tol=1e-6)
+                    or math.isclose(size, dy, abs_tol=1e-6),
                     f"Solver returns incorrect distance between features {i} and {n}.",
                 )
+
+    def test_unknown_mode_raises(self):
+        s = Solver(gdf=self.gdf, mode=5, solve_msg=False)
+        with self.assertRaises(ValueError):
+            s.run()
 
 
 if __name__ == "__main__":

@@ -17,9 +17,9 @@ setuptools.setup(
     install_requires=[
         "numpy",
         "pandas",
-        "pulp",
-        "fiona",
-        "pyproj" "shapely",
+        "pulp>=2.8,<4",
+        "pyproj",
+        "shapely",
         "geopandas",
         "matplotlib",
         "tqdm",

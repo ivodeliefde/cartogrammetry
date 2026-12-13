@@ -23,7 +23,9 @@ def main():
     # Load the sample dataset: the NL municipalities.
     # (data from https://www.cbs.nl/nl-nl/dossier/nederland-regionaal/geografische-data)
     nl_muni_path = os.path.join(
-        os.getcwd(), "sample_data", "gemeente_2020_v1_subset.shp"
+        os.path.dirname(os.path.abspath(__file__)),
+        "sample_data",
+        "gemeente_2020_v1_subset.shp",
     )
     nl_muni = gpd.read_file(nl_muni_path)
 

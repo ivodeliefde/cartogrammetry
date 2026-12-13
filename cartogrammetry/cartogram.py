@@ -5,12 +5,10 @@
 import logging
 import numpy as np
 import geopandas as gpd
-from shapely.geometry import box, Point, shape, mapping
 from shapely.affinity import translate
 from tqdm.auto import tqdm
 
 from .solve import Solver
-from .plot import Map
 
 
 class Cartogram:
@@ -38,14 +36,14 @@ class Cartogram:
         :param time_limit:
         """
         self.crs = gdf.crs
-        self.gdf_original = gdf.copy()
+        self.gdf_original = gdf.reset_index(drop=True)
         self.gdf = self.gdf_original.to_crs(3857)
         self.size_column = size_column
         self.mode = mode
         self.time_limit = time_limit
         logging.debug("Initialized Cartogram")
 
-    def offset(self) -> gpd.geoseries:
+    def offset(self) -> gpd.GeoSeries:
         """Offset geometries (required for ILP)
 
         """
@@ -57,31 +55,12 @@ class Cartogram:
             lambda x: translate(x, xoff=_x_offset, yoff=_y_offset)
         )
 
-    # def undo_offset(self, geom: gpd.GeoSeries) -> gpd.GeoSeries:
-    #     """Return geometries to their original location.
-    #
-    #     """
-    #     orig_center = box(*self.gdf.geometry.total_bounds).centroid
-    #     new_center = box(*geom.total_bounds).centroid
-    #
-    #     _x_offset = orig_center.x - new_center.x
-    #     _y_offset = orig_center.y - new_center.y
-    #
-    #     return geom.apply(
-    #         lambda x: translate(x, xoff=_x_offset, yoff=_y_offset)
-    #     )
-    #
-    # def undo_scaling(self, geom: gpd.GeoSeries) -> gpd.geoseries:
-    #     """Scale geometries to their origin size.
-    #
-    #     """
-    #     pass
-
     def solve_cartogram(self) -> None:
         """Method for running all the steps required to make a cartogram.
 
         """
         logging.debug("Method solve_cartogram called")
+        self.gdf = self.gdf_original.to_crs(3857)
         self.calculate_size()
         self.calculate_neighbors()
 
@@ -91,9 +70,12 @@ class Cartogram:
         solver = Solver(gdf=gdf, mode=self.mode, time_limit=self.time_limit)
         solver.run()
 
-        self.gdf.geometry = solver.gdf.apply(lambda r: Point(r["_x"], r["_y"]), axis=1)
-
-        # self.gdf.geometry = self.undo_offset(gdf.geometry)
+        # The solver places the layout near the origin, so move it to the centre of the original map.
+        xs, ys = solver.gdf["_x"], solver.gdf["_y"]
+        minx, miny, maxx, maxy = self.gdf.total_bounds
+        dx = (minx + maxx) / 2 - (xs.min() + xs.max()) / 2
+        dy = (miny + maxy) / 2 - (ys.min() + ys.max()) / 2
+        self.gdf.geometry = gpd.points_from_xy(xs + dx, ys + dy)
 
     def calculate_size(self) -> None:
         """Calculate the size for each geometry based on a numeric column.
@@ -103,17 +85,17 @@ class Cartogram:
         # Take a lower and upper bound based on the areas and apply the multiplier
         lower_bound = np.sqrt(self.gdf.geometry.area.median()) / 2
 
-        if self.size_column in self.gdf.columns:
+        if self.size_column is None:
+            # If the size_column is None, calculate size from area
+            self.gdf["geom_size"] = np.sqrt(self.gdf.geometry.area) / 2
+        else:
+            # A missing size_column raises KeyError here.
             self.gdf["geom_size"] = (
                 np.sqrt(self.gdf.loc[:, self.size_column])
                 / 2
                 / self.gdf.loc[:, self.size_column].median()
                 * lower_bound
             )
-        else:
-            # TODO! check if geometry type is polygon
-            # If the size_column is None, calculate size from area
-            self.gdf["geom_size"] = np.sqrt(self.gdf.geometry.area) / 2
 
     def calculate_neighbors(self) -> None:
         """Calculate which geometries are adjacent to each other.
@@ -122,32 +104,10 @@ class Cartogram:
         logging.debug("Method calculate_neighbors called")
         self.gdf["_neighbors"] = ""
         for index, row in tqdm(self.gdf.iterrows(), desc="Calculating neighbors"):
-            # Find all neighbors that are not disjoint from each geometry
-            neighbors = self.gdf[
-                ~self.gdf.geometry.disjoint(row["geometry"])
-            ].index.tolist()
-
-            perimeter = row["geometry"].length
-            neighbors_perimeter = []
-            for n in neighbors:
-                if n == index:
-                    continue
-                # Calculate for each neighbor the percentage of overlap with respect to the full perimeter.
-                length = shape(
-                    mapping(row["geometry"].intersection(self.gdf.at[n, "geometry"]))
-                ).length
-                neighbors_perimeter.append(round(length / perimeter, 2))
-
-            # Write neighbor numbers to gdf
-            self.gdf.at[index, "_neighbors"] = ",".join(
-                [str(n) for n in neighbors if n != index]
-            )
-            self.gdf.at[index, "_neighbors_perimeter"] = ",".join(
-                [str(p) for p in neighbors_perimeter]
-            )
-            self.gdf.at[index, "_n_neighbors"] = (
-                len(neighbors) - 1
-            )  # subtract 1 because a feature is not counted as its own neighbor.
-            # logging.debug(f"{self.gdf.at[index, 'NAME']} has {self.gdf.at[index, '_n_neighbors']} neighbors: {','.join([self.gdf.at[n, 'NAME'] for n in neighbors if n != index])} with perimeters: {self.gdf.at[index, '_neighbors_perimeter']}")
-
-        self.gdf["_n_neighbors"].fillna(0, inplace=True)
+            # Positions and index labels match because the index was reset.
+            neighbors = [
+                n
+                for n in self.gdf.sindex.query(row["geometry"], predicate="intersects")
+                if n != index
+            ]
+            self.gdf.at[index, "_neighbors"] = ",".join(str(n) for n in neighbors)

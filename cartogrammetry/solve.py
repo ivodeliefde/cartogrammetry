@@ -3,10 +3,10 @@
 """Module for solving the location of a blocks or circles in cartogram using linear programming.
 
 """
+import itertools
 import logging
 import geopandas as gpd
 import pulp as p
-from tqdm.auto import tqdm
 
 
 class Solver:
@@ -113,10 +113,12 @@ There are 4 modes implemented:
             self.problem = p.LpProblem("Problem", p.LpMinimize)
             self.add_coord_variables()
             self.add_adjacent_variables_constraints_m4(s_dict)
+        else:
+            raise ValueError(f"Unknown mode {self.mode}, use 1, 2, 3 or 4.")
 
         self.solve()
 
-    def add_coord_variables(self, original_location=True) -> None:
+    def add_coord_variables(self) -> None:
         """Method to create LP variables for each coordinate.
 
 For each geometry in the GeoDataFrame we create 2 variables:
@@ -134,61 +136,30 @@ For each geometry in the GeoDataFrame we create 2 variables:
             self.problem += self._coord_dict[i]["x"] >= 0
             self.problem += self._coord_dict[i]["y"] >= 0
 
-            if original_location:
-                # Add to the objective to also minimize the distance to the original location.
-                dist_original_x = (
-                    self._coord_dict[i]["x"] - self.gdf.at[i, "geometry"].x
-                ) / self.gdf.loc[:, "geometry"].x.min()
-                dist_original_y = (
-                    self._coord_dict[i]["y"] - self.gdf.at[i, "geometry"].y
-                ) / self.gdf.loc[:, "geometry"].y.min()
+    def _pairs(self):
+        """All unique pairs of geometry positions (i, j) with i < j."""
+        return itertools.combinations(range(self.gdf.shape[0]), 2)
 
-                # self.problem += dist_original_x >= 0
-                # self.problem += dist_original_y >= 0
-                #
-                # self._distances.append(dist_original_x)
-                # self._distances.append(dist_original_y)
+    def _is_neighbor(self, i: int, j: int) -> bool:
+        """Whether geometry j is listed as a neighbor of geometry i."""
+        return str(j) in self.gdf.at[i, "_neighbors"].split(",")
 
     def add_adjacent_variables_constraints_m1(self) -> None:
         """Method to create LP variables for each pair of adjacent geometries (using mode 1).
 
         """
         logging.debug("method add_adjacent_variables_constraints_m1 called")
-        combinations = set()
-
-        for i in tqdm(range(self.gdf.shape[0]), desc="Construction LP"):
-            for j in range(self.gdf.shape[0]):
-                if j == i:
-                    # We don't check the adjacency with itself.
-                    continue
-                if (i, j) in combinations or (j, i) in combinations:
-                    # If the combination already exists we skip it.
-                    continue
-
-                # Create a set with all possible combinations to optimize.
-                combinations.add((i, j))
-
-        for i, j in combinations:
+        for i, j in self._pairs():
             # Create the variables for the optimal horizontal en vertical length between p_i en p_j
             h = p.LpVariable(f"h_{i}_{j}")
             v = p.LpVariable(f"v_{i}_{j}")
             self.problem += h >= 0
             self.problem += v >= 0
+            self._distances.append(h)
+            self._distances.append(v)
 
             # Calculate the minimum length between i en j based on their width
             w = self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"]
-
-            # Add a gap if they are non-adjacent
-            perimeters = [np for np in self.gdf.iloc[i, :]["_neighbors"].split(",")]
-            neighbors = [n for n in self.gdf.iloc[i, :]["_neighbors"].split(",")]
-            if str(j) in neighbors or True:
-                gap = 0
-                # if float(perimeters[neighbors.index(str(j))]) > 0.1 or True:
-                if True:
-                    self._distances.append(h)
-                    self._distances.append(v)
-            else:
-                gap = self.gap_size
 
             # Check whether the neighbors should be connected horizontally or vertically.
             geom_dist_x = self.gdf.at[j, "geometry"].x - self.gdf.at[i, "geometry"].x
@@ -200,7 +171,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 if abs(geom_dist_x) > abs(geom_dist_y):
                     # Add constraint 1
                     self.problem += (
-                        self._coord_dict[j]["x"] - self._coord_dict[i]["x"] >= w + gap
+                        self._coord_dict[j]["x"] - self._coord_dict[i]["x"] >= w
                     )
                 # Add constraint 3
                 self.problem += (
@@ -210,7 +181,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 if abs(geom_dist_x) > abs(geom_dist_y):
                     # Add constraint 1
                     self.problem += (
-                        self._coord_dict[i]["x"] - self._coord_dict[j]["x"] >= w + gap
+                        self._coord_dict[i]["x"] - self._coord_dict[j]["x"] >= w
                     )
                 # Add constraint 3
                 self.problem += (
@@ -223,7 +194,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 if not abs(geom_dist_x) > abs(geom_dist_y):
                     # Add constraint 2
                     self.problem += (
-                        self._coord_dict[j]["y"] - self._coord_dict[i]["y"] >= w + gap
+                        self._coord_dict[j]["y"] - self._coord_dict[i]["y"] >= w
                     )
                 # Add constraint 4
                 self.problem += (
@@ -233,14 +204,14 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 if not abs(geom_dist_x) > abs(geom_dist_y):
                     # Add constraint 2
                     self.problem += (
-                        self._coord_dict[i]["y"] - self._coord_dict[j]["y"] >= w + gap
+                        self._coord_dict[i]["y"] - self._coord_dict[j]["y"] >= w
                     )
                 # Add constraint 4
                 self.problem += (
                     v >= self._coord_dict[i]["y"] - self._coord_dict[j]["y"] - w
                 )
 
-            # Define the objective
+        # Define the objective
         self.problem += p.lpSum(self._distances)
 
     def add_adjacent_variables_constraints_m23(self, mip: bool = False) -> None:
@@ -248,21 +219,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
 
         """
         logging.debug("method add_adjacent_variables_constraints_m23 called")
-        combinations = set()
-
-        for i in tqdm(range(self.gdf.shape[0]), desc="Construction LP"):
-            for j in range(self.gdf.shape[0]):
-                if j == i:
-                    # We don't check the adjacency with itself.
-                    continue
-                if (i, j) in combinations or (j, i) in combinations:
-                    # If the combination already exists we skip it.
-                    continue
-
-                # Create a set with all possible combinations to optimize.
-                combinations.add((i, j))
-
-        for i, j in combinations:
+        for i, j in self._pairs():
             # Create the variables for the optimal horizontal en vertical length between p_i en p_j
             h = p.LpVariable(f"h_{i}_{j}")
             v = p.LpVariable(f"v_{i}_{j}")
@@ -273,7 +230,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
             w = self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"]
 
             # Add a gap if they are non-adjacent
-            if str(j) in self.gdf.iloc[i, :]["_neighbors"].split(","):
+            if self._is_neighbor(i, j):
                 gap = 0
                 self._distances.append(h)
                 self._distances.append(v)
@@ -338,7 +295,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                     v >= self._coord_dict[i]["y"] - self._coord_dict[j]["y"] - w
                 )
 
-            # Define the objective
+        # Define the objective
         self.problem += p.lpSum(self._distances)
 
     def add_adjacent_variables_constraints_m4(self, s_dict) -> None:
@@ -346,21 +303,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
 
         """
         logging.debug("method add_adjacent_variables_constraints_m4 called")
-        combinations = set()
-
-        for i in tqdm(range(self.gdf.shape[0]), desc="Construction LP"):
-            for j in range(self.gdf.shape[0]):
-                if j == i:
-                    # We don't check the adjacency with itself.
-                    continue
-                if (i, j) in combinations or (j, i) in combinations:
-                    # If the combination already exists we skip it.
-                    continue
-
-                # Create a set with all possible combinations to optimize.
-                combinations.add((i, j))
-
-        for i, j in combinations:
+        for i, j in self._pairs():
             # Create the variables for the optimal horizontal en vertical length between p_i en p_j
             h = p.LpVariable(f"h_{i}_{j}")
             v = p.LpVariable(f"v_{i}_{j}")
@@ -370,22 +313,17 @@ For each geometry in the GeoDataFrame we create 2 variables:
             # Calculate the minimum length between i en j based on their width
             w = self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"]
 
-            # Add a gap if they are non-adjacent
-            if str(j) in self.gdf.iloc[i, :]["_neighbors"].split(","):
-                gap = 0
+            # Only adjacent pairs contribute to the objective
+            is_neighbor = self._is_neighbor(i, j)
+            if is_neighbor:
                 self._distances.append(h)
                 self._distances.append(v)
 
-            else:
-                gap = self.gap_size
-
             # Create the S constant based on the results in the first iteration to determine horizontal or vertical adjacency in the cartogram.
-            if s_dict[i][j] and str(j) in self.gdf.iloc[i, :]["_neighbors"].split(","):
+            if s_dict[i][j] and is_neighbor:
                 s = w
                 one_minus_s = 0
-            elif not s_dict[i][j] and str(j) in self.gdf.iloc[i, :]["_neighbors"].split(
-                ","
-            ):
+            elif not s_dict[i][j] and is_neighbor:
                 s = 0
                 one_minus_s = w
             else:
@@ -446,7 +384,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                     v >= self._coord_dict[i]["y"] - self._coord_dict[j]["y"] - w
                 )
 
-            # Define the objective
+        # Define the objective
         self.problem += p.lpSum(self._distances)
 
     def solve(self) -> dict:
@@ -459,12 +397,16 @@ For each geometry in the GeoDataFrame we create 2 variables:
             p.GLPK_CMD(msg=self.solve_msg, options=["--tmlim", f"{self.time_limit}"])
         )
 
+        if any(v.varValue is None for v in self.problem.variables()):
+            raise RuntimeError(
+                f"No solution found within time_limit={self.time_limit} seconds, increase time_limit."
+            )
+
         s_dict = {}
         for v in self.problem.variables():
             var_name = v.name.split("_")
             if var_name[0] == "s":
                 s, i, j = v.name.split("_")
-                # print(v.varValue)
                 if int(i) in s_dict:
                     s_dict[int(i)][int(j)] = v.varValue >= 0.5
                 else:

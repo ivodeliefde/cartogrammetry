@@ -26,8 +26,9 @@ def main():
 
     # Load the sample dataset: the US states and their corresponding population number.
     # (data from https://www.census.gov/)
-    us_states_path = os.path.join(os.getcwd(), "sample_data", "cb_2018_us_state_5m.shp")
-    us_pop_path = os.path.join(os.getcwd(), "sample_data", "nst-est2019-01.xlsx")
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    us_states_path = os.path.join(base_dir, "sample_data", "cb_2018_us_state_5m.shp")
+    us_pop_path = os.path.join(base_dir, "sample_data", "nst-est2019-01.xlsx")
     us_states = gpd.read_file(us_states_path)
     us_inhab = pd.read_excel(us_pop_path, skiprows=3, engine="openpyxl").add_prefix(
         "pop_"

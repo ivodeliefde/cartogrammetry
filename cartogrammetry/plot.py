@@ -52,7 +52,7 @@ class Map:
         self.preferred_title_font = "Slabo27px-Regular.ttf"
         self.title_font = self.preferred_title_font
         self.title_font_path = os.path.join(tempfile.gettempdir(), self.preferred_title_font)
-        self.title_font_url = f"https://github.com/google/fonts/blob/master/ofl/{self.preferred_title_font_family}/{self.preferred_title_font}?raw=true"
+        self.title_font_url = f"https://raw.githubusercontent.com/google/fonts/main/ofl/{self.preferred_title_font_family}/{self.preferred_title_font}"
         self.title_font_size = 35
         self.title_font_properties = fm.FontProperties(fname=self.title_font_path)
 
@@ -62,25 +62,22 @@ class Map:
         self.preferred_label_font = "Quicksand-Regular.ttf"
         self.label_font = self.preferred_label_font
         self.label_font_path = os.path.join(tempfile.gettempdir(), self.preferred_label_font)
-        self.label_font_url = f"https://github.com/google/fonts/blob/master/ofl/{self.preferred_label_font_family}/static/{self.preferred_label_font}?raw=true"
+        self.label_font_url = f"https://raw.githubusercontent.com/google/fonts/main/ofl/{self.preferred_label_font_family}/static/{self.preferred_label_font}"
         self.label_font_size = 6.5
         self.label_font_properties = fm.FontProperties(fname=self.label_font_path)
 
         # Initialize plot
-        self.f, self.ax = plt.subplots(self.nrows, self.ncols, figsize=self.figsize)
+        self.f, self.ax = plt.subplots(self.nrows, self.ncols, figsize=self.figsize, squeeze=False)
 
-    def get_font(self):
-        """Get a nice title font.
+    def get_font(self, title=True):
+        """Download the title or label font to the temp directory.
         """
-        logging.debug(f"Downloading font: {self.title_font_url}")
-        r = requests.get(self.title_font_url, allow_redirects=True)
-        font = self.title_font_url.split("/")[-1].split(".ttf")[0] + ".ttf"
-        logging.debug(f"Download {font} to temp directory: {tempfile.gettempdir()}")
-        self.title_font_path = os.path.join(tempfile.gettempdir(), font)
-        with open(self.title_font_path, 'wb') as f:
+        url, path = (self.title_font_url, self.title_font_path) if title else (self.label_font_url, self.label_font_path)
+        logging.debug(f"Downloading font: {url}")
+        r = requests.get(url, allow_redirects=True, timeout=10)
+        r.raise_for_status()
+        with open(path, "wb") as f:
             f.write(r.content)
-
-        self.title_font = font
 
     def check_font(self, title=True):
         """Add specific font to the map.
@@ -100,7 +97,7 @@ class Map:
         else:
             try:
                 if not os.path.exists(self.label_font_path):
-                    self.get_font()
+                    self.get_font(title=False)
             except Exception as e:
                 logging.error(e)
                 # If we can't download our preferred font we take an already available sans-serif font.
@@ -120,12 +117,13 @@ class Map:
         for i in range(self.nrows):
             for j in range(self.ncols):
                 # Plot Geodataframe with column for fill if present
-                if self.column:
-                    self.gdfs[c].plot(
-                        column=self.column, ax=self.ax[i][j], alpha=self.alpha, **kwargs
-                    )
-                else:
-                    self.gdfs[c].plot(ax=self.ax[i][j], alpha=self.alpha, **kwargs)
+                if c < len(self.gdfs):
+                    if self.column:
+                        self.gdfs[c].plot(
+                            column=self.column, ax=self.ax[i][j], alpha=self.alpha, **kwargs
+                        )
+                    else:
+                        self.gdfs[c].plot(ax=self.ax[i][j], alpha=self.alpha, **kwargs)
 
                 # Remove the axes
                 self.ax[i][j].axis("off")
@@ -139,24 +137,25 @@ class Map:
         c = 0
         for i in range(self.nrows):
             for j in range(self.ncols):
-                if not "geom_size" in self.gdfs[c].columns:
-                    try:
-                        self.gdfs[c]["geom_size"] = self.gdfs[c].geometry.area
-                    except:
-                        pass
-                self.gdfs[c].apply(
-                    lambda x: self.ax[i][j].annotate(
-                        text=x[self.labels],
-                        xy=x.geometry.centroid.coords[0],
-                        ha="center",
-                        va="center",
-                        color=self.label_colour,
-                        fontproperties=self.label_font_properties,
-                        fontsize=self.label_font_size + 5 * x["geom_size"] / self.gdfs[c]["geom_size"].median(),
-                        path_effects=[pe.withStroke(linewidth=.5, foreground="#939393")]
-                    ),
-                    axis=1,
-                )
+                if c < len(self.gdfs):
+                    if not "geom_size" in self.gdfs[c].columns:
+                        try:
+                            self.gdfs[c]["geom_size"] = self.gdfs[c].geometry.area
+                        except:
+                            pass
+                    self.gdfs[c].apply(
+                        lambda x: self.ax[i][j].annotate(
+                            text=x[self.labels],
+                            xy=x.geometry.centroid.coords[0],
+                            ha="center",
+                            va="center",
+                            color=self.label_colour,
+                            fontproperties=self.label_font_properties,
+                            fontsize=self.label_font_size + 5 * x["geom_size"] / self.gdfs[c]["geom_size"].median(),
+                            path_effects=[pe.withStroke(linewidth=.5, foreground="#939393")]
+                        ),
+                        axis=1,
+                    )
                 c += 1
 
     def plot(self, **kwargs):
