@@ -68,6 +68,7 @@ There are 4 modes implemented:
         time_limit: int = 300,
         mode: int = 1,
         solve_msg: bool = True,
+        compactness: float = 0.0,
     ) -> None:
         """
 
@@ -76,11 +77,13 @@ There are 4 modes implemented:
         :param time_limit:
         :param mode:
         :param solve_msg:
+        :param compactness: Weight of the layout width and height in the objective. 0 disables it.
         """
 
         self.gdf = gdf.copy()
         self.problem = p.LpProblem("Problem", p.LpMinimize)
         self.gap_size = gap_size
+        self.compactness = compactness
         self.time_limit = time_limit
         self.mode = mode
         self.solve_msg = solve_msg
@@ -137,6 +140,19 @@ For each geometry in the GeoDataFrame we create 2 variables:
 
             self.problem += self._coord_dict[i]["x"] >= 0
             self.problem += self._coord_dict[i]["y"] >= 0
+
+    def _objective(self):
+        """Distances between pairs, plus a penalty on the layout's width and height."""
+        terms = list(self._distances)
+        if self.compactness > 0:
+            width = self.problem.add_variable("W", lowBound=0)
+            height = self.problem.add_variable("H", lowBound=0)
+            for i in range(self.gdf.shape[0]):
+                r = float(self.gdf.at[i, "geom_size"])
+                self.problem += self._coord_dict[i]["x"] + r <= width
+                self.problem += self._coord_dict[i]["y"] + r <= height
+            terms.append(self.compactness * (width + height))
+        return p.lpSum(terms)
 
     def _pairs(self):
         """All unique pairs of geometry positions (i, j) with i < j."""
@@ -214,7 +230,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 )
 
         # Define the objective
-        self.problem += p.lpSum(self._distances)
+        self.problem += self._objective()
 
     def add_adjacent_variables_constraints_m23(self, mip: bool = False) -> None:
         """Method to create LP variables for each pair of adjacent geometries (using mode 2 or mode 3).
@@ -295,7 +311,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 )
 
         # Define the objective
-        self.problem += p.lpSum(self._distances)
+        self.problem += self._objective()
 
     def add_adjacent_variables_constraints_m4(self, s_dict) -> None:
         """Method to create LP variables for each pair of adjacent geometries (using mode 4).
@@ -384,7 +400,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 )
 
         # Define the objective
-        self.problem += p.lpSum(self._distances)
+        self.problem += self._objective()
 
     def solve(self) -> dict:
         """Method to solve for the optimal location of geometries given an input Geodataframe with a size column.

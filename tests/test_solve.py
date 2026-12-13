@@ -90,6 +90,12 @@ class SolverTestCase(unittest.TestCase):
         self.assertTrue("_x" in s.gdf.columns)
         self.assertTrue("_y" in s.gdf.columns)
 
+    def test_compactness_runs_and_sets_coordinates(self):
+        s = Solver(gdf=self.gdf, mode=1, time_limit=300, solve_msg=False, compactness=1e5)
+        s.run()
+        self.assertTrue("_x" in s.gdf.columns)
+        self.assertTrue("_y" in s.gdf.columns)
+
     def test_unknown_mode_raises(self):
         s = Solver(gdf=self.gdf, mode=5, solve_msg=False)
         with self.assertRaises(ValueError):
