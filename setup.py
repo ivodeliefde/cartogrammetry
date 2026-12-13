@@ -17,7 +17,7 @@ setuptools.setup(
     install_requires=[
         "numpy",
         "pandas",
-        "pulp>=2.8,<4",
+        "pulp>=4",
         "pyproj",
         "shapely",
         "geopandas",
@@ -32,5 +32,5 @@ setuptools.setup(
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
-    python_requires=">=3.7",
+    python_requires=">=3.12",
 )

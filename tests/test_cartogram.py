@@ -113,5 +113,40 @@ class CalculateTestCase(unittest.TestCase):
         np.testing.assert_allclose(cg.gdf.geometry.area.to_numpy(), first)
 
 
+class CompactTestCase(unittest.TestCase):
+    def _layout(self, shape):
+        cg = Cartogram(make_gdf(), size_column="pop")
+        cg.shape = shape
+        cg.calculate_size()
+        return cg
+
+    def _spread_start(self, cg):
+        d = 10 * cg.gdf["geom_size"].max()
+        return np.array([0.0, d, 0.0]), np.array([0.0, 0.0, d])
+
+    def test_compact_keeps_shapes_apart(self):
+        for shape in ("square", "circle"):
+            with self.subTest(shape=shape):
+                cg = self._layout(shape)
+                xs, ys = cg.compact(*self._spread_start(cg))
+                r = cg.gdf["geom_size"].to_numpy()
+                for i in range(3):
+                    for j in range(i + 1, 3):
+                        w = r[i] + r[j]
+                        if shape == "circle":
+                            dist = np.hypot(xs[i] - xs[j], ys[i] - ys[j])
+                            self.assertGreaterEqual(dist, w - 1e-6)
+                        else:
+                            far = abs(xs[i] - xs[j]) >= w - 1e-6 or abs(ys[i] - ys[j]) >= w - 1e-6
+                            self.assertTrue(far)
+
+    def test_compact_reduces_spread(self):
+        cg = self._layout("square")
+        xs, ys = self._spread_start(cg)
+        before = np.ptp(xs) + np.ptp(ys)
+        cx, cy = cg.compact(xs, ys)
+        self.assertLess(np.ptp(cx) + np.ptp(cy), before)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -74,8 +74,10 @@ def main():
         column="pop_2019",
         labels="STUSPS",
     )
-    m.ax[0][0].set_xlim(-150, -60)
     m.plot()
+    # Crop the original map to the lower 48 states (plot() resets the limits).
+    m.ax[0][0].set_xlim(-126, -65)
+    m.ax[0][0].set_ylim(23, 50)
     plt.show()
 
 

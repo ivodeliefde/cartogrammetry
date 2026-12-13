@@ -20,6 +20,8 @@ class Cartogram:
     :param mode: Mode 1, 2 or 3. Corresponds to 1: quick method but suboptimal, 2: quick, optimal, but with overlapping geometries, 3: optimal, no overlapping geometries, but slow.
     """
 
+    shape = "square"
+
     def __init__(
         self,
         gdf: gpd.GeoDataFrame,
@@ -72,12 +74,64 @@ class Cartogram:
         solver.run()
 
         # The solver places the layout near the origin, so move it to the centre of the original map.
-        xs, ys = solver.gdf["_x"], solver.gdf["_y"]
+        xs, ys = self.compact(
+            solver.gdf["_x"].to_numpy(dtype=float), solver.gdf["_y"].to_numpy(dtype=float)
+        )
         minx, miny, maxx, maxy = self.gdf.total_bounds
         dx = (minx + maxx) / 2 - (xs.min() + xs.max()) / 2
         dy = (miny + maxy) / 2 - (ys.min() + ys.max()) / 2
         self.gdf.geometry = gpd.points_from_xy(xs + dx, ys + dy)
         self.gdf.index = self._index
+
+    def compact(self, xs: np.ndarray, ys: np.ndarray, sweeps: int = 10):
+        """Slide shapes toward the layout centre until they touch a neighbour, to remove gaps.
+
+        """
+        r = self.gdf["geom_size"].to_numpy(dtype=float)
+        xs, ys = xs.copy(), ys.copy()
+        cx, cy = xs.mean(), ys.mean()
+        for _ in range(sweeps):
+            moved = False
+            for i in range(len(xs)):
+                # Move one axis at a time, so a shape can slide along its neighbours.
+                for axis in ("x", "y"):
+                    t = self._max_step(i, xs, ys, r, cx, cy, axis)
+                    if t > 0:
+                        if axis == "x":
+                            xs[i] += t * (cx - xs[i])
+                        else:
+                            ys[i] += t * (cy - ys[i])
+                        moved = True
+            if not moved:
+                break
+        return xs, ys
+
+    def _max_step(self, i, xs, ys, r, cx, cy, axis: str, steps: int = 20) -> float:
+        """Largest fraction of the way to the centre along one axis that shape i can move without overlapping."""
+
+        def free(t):
+            x = xs[i] + t * (cx - xs[i]) if axis == "x" else xs[i]
+            y = ys[i] + t * (cy - ys[i]) if axis == "y" else ys[i]
+            hit = self._overlap(x, y, xs, ys, r[i] + r)
+            hit[i] = False
+            return not hit.any()
+
+        if free(1.0):
+            return 1.0
+        lo, hi = 0.0, 1.0
+        for _ in range(steps):
+            mid = (lo + hi) / 2
+            if free(mid):
+                lo = mid
+            else:
+                hi = mid
+        return lo
+
+    def _overlap(self, x, y, xs, ys, w) -> np.ndarray:
+        """Which shapes overlap a shape at (x, y) with half-size w."""
+        if self.shape == "circle":
+            return np.hypot(x - xs, y - ys) < w
+        return (np.abs(x - xs) < w) & (np.abs(y - ys) < w)
 
     def calculate_size(self) -> None:
         """Calculate the size for each geometry based on a numeric column.

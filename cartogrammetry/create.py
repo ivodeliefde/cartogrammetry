@@ -28,6 +28,8 @@ class CircleCartogram(Cartogram):
 
     """
 
+    shape = "circle"
+
     def calculate(self) -> None:
         """
 

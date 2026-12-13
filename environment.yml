@@ -2,14 +2,14 @@ name: cartogrammetry
 channels:
   - conda-forge
 dependencies:
-  - python>=3.7
+  - python>=3.12
   - numpy
   - pandas
   - geopandas
   - shapely
   - pyproj
   - matplotlib
-  - pulp>=2.8,<4
+  - pulp>=4
   - glpk
   - tqdm
   - requests

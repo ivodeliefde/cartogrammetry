@@ -132,8 +132,8 @@ For each geometry in the GeoDataFrame we create 2 variables:
         self.gdf["_y"] = 0.0
         for i in range(self.gdf.shape[0]):
             self._coord_dict[i] = {}
-            self._coord_dict[i]["x"] = p.LpVariable(f"x_{i}")
-            self._coord_dict[i]["y"] = p.LpVariable(f"y_{i}")
+            self._coord_dict[i]["x"] = self.problem.add_variable(f"x_{i}")
+            self._coord_dict[i]["y"] = self.problem.add_variable(f"y_{i}")
 
             self.problem += self._coord_dict[i]["x"] >= 0
             self.problem += self._coord_dict[i]["y"] >= 0
@@ -153,15 +153,15 @@ For each geometry in the GeoDataFrame we create 2 variables:
         logging.debug("method add_adjacent_variables_constraints_m1 called")
         for i, j in self._pairs():
             # Create the variables for the optimal horizontal en vertical length between p_i en p_j
-            h = p.LpVariable(f"h_{i}_{j}")
-            v = p.LpVariable(f"v_{i}_{j}")
+            h = self.problem.add_variable(f"h_{i}_{j}")
+            v = self.problem.add_variable(f"v_{i}_{j}")
             self.problem += h >= 0
             self.problem += v >= 0
             self._distances.append(h)
             self._distances.append(v)
 
             # Calculate the minimum length between i en j based on their width
-            w = self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"]
+            w = float(self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"])
 
             # Check whether the neighbors should be connected horizontally or vertically.
             geom_dist_x = self.gdf.at[j, "geometry"].x - self.gdf.at[i, "geometry"].x
@@ -223,13 +223,13 @@ For each geometry in the GeoDataFrame we create 2 variables:
         logging.debug("method add_adjacent_variables_constraints_m23 called")
         for i, j in self._pairs():
             # Create the variables for the optimal horizontal en vertical length between p_i en p_j
-            h = p.LpVariable(f"h_{i}_{j}")
-            v = p.LpVariable(f"v_{i}_{j}")
+            h = self.problem.add_variable(f"h_{i}_{j}")
+            v = self.problem.add_variable(f"v_{i}_{j}")
             self.problem += h >= 0
             self.problem += v >= 0
 
             # Calculate the minimum length between i en j based on their width
-            w = self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"]
+            w = float(self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"])
 
             # Add a gap if they are non-adjacent
             if self._is_neighbor(i, j):
@@ -240,14 +240,11 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 gap = self.gap_size
 
             # Create the variable s_ to determine horizontal or vertical adjacency in the cartogram.
-            if mip:
-                s_ = p.LpVariable(f"s_{i}_{j}", cat="Integer")
-            else:
-                s_ = p.LpVariable(f"s_{i}_{j}")
-            s = p.LpAffineExpression([(s_, (w + gap))])
-            one_minus_s = p.LpAffineExpression(
-                [(s_, -1 * (w + gap))], constant=(w + gap)
-            )
+            cat = "Integer" if mip else "Continuous"
+            s_ = self.problem.add_variable(f"s_{i}_{j}", cat=cat)
+            size = float(w + gap)
+            s = size * s_
+            one_minus_s = size - size * s_
             self.problem += s_ >= 0
             self.problem += s_ <= 1
             self.problem += s + one_minus_s <= w + gap
@@ -307,13 +304,13 @@ For each geometry in the GeoDataFrame we create 2 variables:
         logging.debug("method add_adjacent_variables_constraints_m4 called")
         for i, j in self._pairs():
             # Create the variables for the optimal horizontal en vertical length between p_i en p_j
-            h = p.LpVariable(f"h_{i}_{j}")
-            v = p.LpVariable(f"v_{i}_{j}")
+            h = self.problem.add_variable(f"h_{i}_{j}")
+            v = self.problem.add_variable(f"v_{i}_{j}")
             self.problem += h >= 0
             self.problem += v >= 0
 
             # Calculate the minimum length between i en j based on their width
-            w = self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"]
+            w = float(self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"])
 
             # Only adjacent pairs contribute to the objective
             is_neighbor = self._is_neighbor(i, j)

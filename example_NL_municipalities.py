@@ -2,6 +2,7 @@ import sys
 import os
 import logging
 import geopandas as gpd
+import numpy as np
 import matplotlib.pyplot as plt
 
 from cartogrammetry.create import CircleCartogram, SquareCartogram
@@ -28,6 +29,8 @@ def main():
         "gemeente_2020_v1_subset.shp",
     )
     nl_muni = gpd.read_file(nl_muni_path)
+    # Log scale so that a few large cities do not make all other municipalities look the same.
+    nl_muni["log_inhabitants"] = np.log10(nl_muni["AANT_INW"])
 
     # Inspect the data
     print(nl_muni.info(""))
@@ -59,8 +62,7 @@ def main():
     m = Map(
         gdfs=gdfs,
         title="Municipalities in the Netherlands",
-        column="GM_NAAM",
-        labels="GM_NAAM",
+        column="log_inhabitants",
     )
     m.plot()
     plt.show()
