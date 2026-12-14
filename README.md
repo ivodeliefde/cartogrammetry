@@ -27,6 +27,12 @@ cartogram.gdf.plot()
 
 Use `CircleCartogram` for circles. See `example_US_states.py` and `example_NL_municipalities.py` for full examples.
 
+Use data in a projected CRS (in metres), such as a national grid or an equal-area
+projection. The cartogram comes back in the CRS of the input. If the input is in
+degrees (for example EPSG:4326), it is solved in Web Mercator and converted back
+to degrees, which squeezes circles into ovals and squares into rectangles.
+Project it first, for example with `gdf.to_crs(5070)` for the United States.
+
 ### Settings
 
 - `compactness`: also keep the width and height of the layout small. `10` works well.

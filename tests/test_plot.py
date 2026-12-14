@@ -50,6 +50,19 @@ class MapPlotTestCase(unittest.TestCase):
         width, height = m.f.get_size_inches()
         self.assertGreater(height, width)
 
+    def test_rows_fit_their_own_maps(self):
+        # A wide map in the top row and a tall one below: the top row should be the shorter one.
+        m = self._plot(4)
+        for a in m.ax[0]:
+            a.set_xlim(0, 2)
+            a.set_ylim(0, 1)
+        for a in m.ax[1]:
+            a.set_xlim(0, 1)
+            a.set_ylim(0, 2)
+        m.fit_figure()
+        top, bottom = m.ax[0][0].get_gridspec().get_height_ratios()
+        self.assertAlmostEqual(bottom / top, 4.0)
+
 
 class FontTestCase(unittest.TestCase):
     def tearDown(self):

@@ -86,19 +86,29 @@ class Map:
         self.fit_figure()
 
     def fit_figure(self):
-        """Set the figure height to the shape of the maps, so wide maps don't leave empty bands."""
-        ratios = []
-        for a in self.ax.flat:
-            if a.has_data():
-                x0, x1 = a.get_xlim()
-                y0, y1 = a.get_ylim()
-                aspect = a.get_aspect()
-                ratios.append(abs(y1 - y0) / abs(x1 - x0) * (aspect if aspect != "auto" else 1))
-        if not ratios:
+        """Set the figure height to the shape of the maps, so wide maps don't leave empty bands.
+
+        Each row is as tall as its tallest map, so one tall map doesn't stretch every row.
+        """
+        row_ratios = []
+        for row in self.ax:
+            ratios = []
+            for a in row:
+                if a.has_data():
+                    x0, x1 = a.get_xlim()
+                    y0, y1 = a.get_ylim()
+                    aspect = a.get_aspect()
+                    ratios.append(abs(y1 - y0) / abs(x1 - x0) * (aspect if aspect != "auto" else 1))
+            row_ratios.append(max(ratios) if ratios else 0)
+        if not any(row_ratios):
             return
+        # a row without maps keeps the height of an average row
+        fill = sum(row_ratios) / sum(1 for r in row_ratios if r)
+        row_ratios = [r or fill for r in row_ratios]
         width = self.figsize[0]
         title_height = 1.5
-        height = width / self.ncols * max(ratios) * self.nrows + title_height
+        height = width / self.ncols * sum(row_ratios) + title_height
+        self.ax[0][0].get_gridspec().set_height_ratios(row_ratios)
         self.f.set_size_inches(width, height)
         self.f.subplots_adjust(left=0, right=1, bottom=0, top=1 - title_height / height, wspace=0.02, hspace=0.02)
 

@@ -38,6 +38,12 @@ def main():
     us_inhab.NAME = us_inhab.NAME.str.replace(".", "")
     # Join population numbers and us state geometries.
     us_states = us_states.merge(us_inhab, on="NAME").reset_index()
+    # Show only the lower 48 states on the original map (selected while still in degrees).
+    lower_48 = us_states.cx[-126:-65, 23:50]
+    # The shapefile is in degrees (EPSG:4269). Project it to US Albers equal-area
+    # (EPSG:5070), so the circles stay round and sizes are measured in real metres.
+    us_states = us_states.to_crs(5070)
+    lower_48 = lower_48.to_crs(5070)
     # Inspect the data
     print(us_states.info())
 
@@ -66,8 +72,6 @@ def main():
     square2_cg.calculate()
 
     # Plot both the original map and the cartogram side by side.
-    # Show only the lower 48 states on the original map.
-    lower_48 = us_states.cx[-126:-65, 23:50]
     gdfs = [lower_48, circle_cg.gdf, square_cg.gdf, square2_cg.gdf]
     m = Map(
         gdfs=gdfs,

@@ -14,7 +14,8 @@ from .solve import Solver
 class Cartogram:
     """Class to create a cartogram from a geopandas geodataframe.
 
-    :param gdf: GeoDataFrame with polygon features to create a cartogram from.
+    :param gdf: GeoDataFrame with polygon features to create a cartogram from. Use a projected CRS (in metres):
+        input in degrees is solved in Web Mercator and converted back to degrees, which stretches the shapes.
     :param size_column: Numeric dataframe column to use for scaling the cartogram.
     :param time_limit: The maximum time allowed to find a solution. If exceeded the best solution at that time is returned.
     :param mode: Mode 5 (default): neighbours only, quick and the tightest packing. Modes 1 to 4 are deprecated: 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions.
