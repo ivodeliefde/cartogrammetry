@@ -49,11 +49,26 @@ class Cartogram:
         self.search_rounds = search_rounds
         self.gdf_original = gdf.reset_index(drop=True)
         self._index = gdf.index
-        self.gdf = self.gdf_original.to_crs(3857)
+        self.gdf = self.work_gdf()
         self.size_column = size_column
         self.mode = mode
         self.time_limit = time_limit
         logging.debug("Initialized Cartogram")
+
+    def work_gdf(self) -> gpd.GeoDataFrame:
+        """The geometries in a CRS the solver can measure in.
+
+        A projected CRS is kept as it is, so the shapes stay aligned with the map. Only a
+        geographic CRS (in degrees) is converted to Web Mercator.
+        """
+        if self.crs is None or not self.crs.is_geographic:
+            return self.gdf_original
+        return self.gdf_original.to_crs(3857)
+
+    def to_output_crs(self) -> None:
+        """Convert the cartogram geometries back to the CRS of the input."""
+        if self.crs is not None:
+            self.gdf.to_crs(self.crs, inplace=True)
 
     def offset(self) -> gpd.GeoSeries:
         """Offset geometries (required for ILP)
@@ -72,7 +87,7 @@ class Cartogram:
 
         """
         logging.debug("Method solve_cartogram called")
-        self.gdf = self.gdf_original.to_crs(3857)
+        self.gdf = self.work_gdf()
         self.calculate_size()
         self.calculate_neighbors()
 

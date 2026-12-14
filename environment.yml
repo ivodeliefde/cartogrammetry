@@ -12,5 +12,4 @@ dependencies:
   - pulp>=4
   - highspy
   - tqdm
-  - requests
   - openpyxl

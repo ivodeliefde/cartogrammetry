@@ -148,5 +148,21 @@ class CompactTestCase(unittest.TestCase):
         self.assertLess(np.ptp(cx) + np.ptp(cy), before)
 
 
+class OutputCrsTestCase(unittest.TestCase):
+    def test_projected_crs_keeps_squares_aligned(self):
+        # Solving in the map's own projection keeps the squares upright.
+        gdf = make_gdf().to_crs(28992)
+        cg = SquareCartogram(gdf=gdf, size_column="pop", time_limit=60)
+        cg.calculate()
+        self.assertEqual(cg.gdf.crs, gdf.crs)
+        for geom in cg.gdf.geometry:
+            self.assertTrue(geom.equals(box(*geom.bounds)))
+
+    def test_geographic_crs_is_converted_back(self):
+        cg = SquareCartogram(make_gdf(), size_column="pop", time_limit=60)
+        cg.calculate()
+        self.assertTrue(cg.gdf.crs.is_geographic)
+
+
 if __name__ == "__main__":
     unittest.main()

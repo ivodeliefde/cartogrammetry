@@ -37,7 +37,7 @@ class CircleCartogram(Cartogram):
         logging.debug("Method calculate from CircleCartogram called")
         self.solve_cartogram()
         self.gdf.geometry = self.gdf.geometry.buffer(self.gdf["geom_size"])
-        self.gdf.to_crs(self.crs, inplace=True)
+        self.to_output_crs()
         logging.debug("Finished method calculate")
 
 
@@ -55,5 +55,5 @@ class SquareCartogram(Cartogram):
         self.gdf.geometry = self.gdf[["geometry", "geom_size"]].apply(
             create_square, axis=1
         )
-        self.gdf.to_crs(self.crs, inplace=True)
+        self.to_output_crs()
         logging.debug("Finished method calculate")
