@@ -1,7 +1,9 @@
 name: CI
 
 # Runs the tests on every push and pull request.
-# When a GitHub release is published, it also builds the package and uploads it to PyPI.
+# On a push to main, when the tests pass and the version in pyproject.toml has no
+# tag yet, it creates the GitHub release v<version> and uploads the package to PyPI.
+# Publishing a GitHub release by hand also uploads that release to PyPI.
 
 on:
   push:
@@ -53,9 +55,57 @@ jobs:
           name: dist
           path: dist/
 
+  version:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        name: Check whether this version has been released
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            echo "$tag already exists; nothing to release"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: [build, version]
+    if: needs.version.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write  # Needed to create the tag and the release.
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: >-
+          gh release create "$TAG" dist/*
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "$TAG" --generate-notes
+
+  # A release created by this workflow does not trigger the release event, so the
+  # automatic path publishes here too.
   publish:
-    if: github.event_name == 'release'
-    needs: build
+    needs: [build, release]
+    if: >-
+      always() && needs.build.result == 'success'
+      && (github.event_name == 'release' || needs.release.result == 'success')
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
