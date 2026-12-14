@@ -10,7 +10,7 @@ dependencies:
   - pyproj
   - matplotlib
   - pulp>=4
-  - glpk
+  - highspy
   - tqdm
   - requests
   - openpyxl

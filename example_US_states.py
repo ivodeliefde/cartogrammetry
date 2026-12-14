@@ -45,21 +45,19 @@ def main():
     circle_cg = CircleCartogram(
         gdf=us_states,
         size_column="pop_2019",
-        mode=5,
         time_limit=60,  # Maximum seconds per solve.
     )
     square_cg = SquareCartogram(
         gdf=us_states,
         size_column="pop_2019",
-        mode=5,
         time_limit=60,  # Maximum seconds per solve.
     )
     square2_cg = SquareCartogram(
         gdf=us_states,
         size_column="pop_2019",
-        mode=5,
         time_limit=60,  # Maximum seconds per solve.
         compactness=10,  # Also keep the layout's width and height small.
+        search_rounds=5,  # Try other neighbour placements for a tighter packing.
     )
 
     # Calculate the cartogram geometries.

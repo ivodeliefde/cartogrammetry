@@ -106,22 +106,45 @@ class SolverTestCase(unittest.TestCase):
                 size = s.gdf.loc[[i, int(n)], "geom_size"].sum()
                 self.assertAlmostEqual(max(abs(xi - xn), abs(yi - yn)), size, places=6)
 
-    def test_mode_five_has_no_overlap(self):
+    def _grid(self):
         # A 4x4 grid where no shape touches another on the map, so every pair relies on
         # Delaunay edges or on the overlap check.
         pts = [Point(x * 3.0, y * 3.0) for x in range(4) for y in range(4)]
-        gdf = gpd.GeoDataFrame(
+        return gpd.GeoDataFrame(
             {"geom_size": [1.0 + (k % 3) for k in range(16)], "_neighbors": [""] * 16},
             geometry=pts,
         )
-        s = Solver(gdf=gdf, mode=5, time_limit=60, solve_msg=False)
-        s.run()
-        for i in range(16):
-            for j in range(i + 1, 16):
+
+    def _assert_no_overlap(self, s, gdf):
+        for i in range(len(gdf)):
+            for j in range(i + 1, len(gdf)):
                 xi, yi = solved_xy(s, i)
                 xj, yj = solved_xy(s, j)
                 size = gdf.at[i, "geom_size"] + gdf.at[j, "geom_size"]
                 self.assertGreaterEqual(max(abs(xi - xj), abs(yi - yj)), size - 1e-6)
+
+    def test_mode_five_has_no_overlap(self):
+        gdf = self._grid()
+        s = Solver(gdf=gdf, mode=5, time_limit=60, solve_msg=False)
+        s.run()
+        self._assert_no_overlap(s, gdf)
+
+    def test_search_packs_at_least_as_tight_without_overlap(self):
+        gdf = self._grid()
+        plain = Solver(gdf=gdf, time_limit=60, solve_msg=False)
+        plain.run()
+        searched = Solver(gdf=gdf, time_limit=60, solve_msg=False, search_rounds=2)
+        searched.run()
+        self.assertLessEqual(searched.objective, plain.objective + 1e-6)
+        self._assert_no_overlap(searched, gdf)
+
+    def test_default_mode_is_five(self):
+        self.assertEqual(Solver(gdf=self.gdf).mode, 5)
+
+    def test_old_modes_warn(self):
+        s = Solver(gdf=self.gdf, mode=1, solve_msg=False)
+        with self.assertWarns(DeprecationWarning):
+            s.run()
 
     def test_anchor_keeps_shapes_on_the_map(self):
         # Shapes are already far enough apart, so a strong anchor leaves them in place.

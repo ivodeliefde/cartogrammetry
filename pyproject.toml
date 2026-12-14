@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cartogrammetry"
+version = "0.1.0"
+description = "A Python package for creating block or circle style cartograms."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Ivo de Liefde", email = "ivodeliefde@gmail.com" }]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pulp>=4",
+    "highspy",
+    "pyproj",
+    "shapely",
+    "geopandas",
+    "matplotlib",
+    "tqdm",
+    "requests",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/ivodeliefde/cartogrammetry"
+Documentation = "https://ivodeliefde.github.io/cartogrammetry/"
+
+[tool.setuptools.packages.find]
+include = ["cartogrammetry*"]

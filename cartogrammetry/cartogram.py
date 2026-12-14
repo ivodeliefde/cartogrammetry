@@ -17,7 +17,7 @@ class Cartogram:
     :param gdf: GeoDataFrame with polygon features to create a cartogram from.
     :param size_column: Numeric dataframe column to use for scaling the cartogram.
     :param time_limit: The maximum time allowed to find a solution. If exceeded the best solution at that time is returned.
-    :param mode: Mode 1 to 5. 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions, 5: neighbours only, quick and the tightest packing.
+    :param mode: Mode 5 (default): neighbours only, quick and the tightest packing. Modes 1 to 4 are deprecated: 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions.
     """
 
     shape = "square"
@@ -26,10 +26,11 @@ class Cartogram:
         self,
         gdf: gpd.GeoDataFrame,
         size_column: str = None,
-        mode: int = 1,
+        mode: int = 5,
         time_limit: int = 300,
         compactness: float = 0.0,
         anchor: float = 0.0,
+        search_rounds: int = 0,
     ) -> None:
         """
 
@@ -40,10 +41,12 @@ class Cartogram:
         :param time_limit:
         :param compactness: Weight of the layout width and height in the solver objective. 0 disables it.
         :param anchor: Weight of the pull toward each shape's position on the map. 0 disables it.
+        :param search_rounds: Mode 5 only. Rounds of local search for a tighter packing. 0 disables it.
         """
         self.crs = gdf.crs
         self.compactness = compactness
         self.anchor = anchor
+        self.search_rounds = search_rounds
         self.gdf_original = gdf.reset_index(drop=True)
         self._index = gdf.index
         self.gdf = self.gdf_original.to_crs(3857)
@@ -82,6 +85,7 @@ class Cartogram:
             time_limit=self.time_limit,
             compactness=self.compactness,
             anchor=self.anchor,
+            search_rounds=self.search_rounds,
         )
         solver.run()
 

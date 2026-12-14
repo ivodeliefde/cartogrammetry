@@ -5,6 +5,7 @@
 """
 import itertools
 import logging
+import warnings
 import geopandas as gpd
 import pulp as p
 import shapely
@@ -47,19 +48,19 @@ The following constraints are added:
 
         v(i,j) >= max(y_j - y_i - w(i,j), y_i - y_j - w(i,j))
 
-There are 4 modes implemented:
+There are 5 modes implemented. Mode 5 is the default; modes 1 to 4 are deprecated:
 
     - Mode 1: For any combination of p_i and p_j either constraint 1 or 2 must apply. Which one is used depends on which axis has the greatest range. E.g. if x_j - x_i > y_j - y_i, then constraints 1 applies and p_i and p_j are considered horizontally adjacent.
     - Mode 2: A variable S is created with a value between 0 and 1 to determine the most optimal horizontal or vertical position for adjacent geometries. The result is allowed to have overlapping geometries.
     - Mode 3: Similar to mode 2, but user an integer variable (MIP) instead of a float. This reduces overlap but takes more time to solve.
     - Mode 4: Similar to mode 2, but after the initial solved result the variable S is rounded and added to the problem as a constant.
-    - Mode 5: Like mode 1, but only for neighbours (pairs that touch on the map or share a Delaunay edge). Other pairs are only kept apart when the solution makes them overlap; the problem is then solved again. Tightest packing and fast.
+    - Mode 5: Like mode 1, but only for neighbours (pairs that touch on the map or share a Delaunay edge). Other pairs are only kept apart when the solution makes them overlap; the problem is then solved again. Tightest packing and fast. With search_rounds > 0, a local search tries the other separation axis for each neighbouring pair and keeps the changes that lower the objective.
 
 
     :param gdf: Geodataframe to optimize.
     :param gap_size: The minimum length in meters between non-adjacent geometries.
     :param time_limit: The maximum time allowed to find a solution. If exceeded the best solution at that time is returned.
-    :param mode: Mode 1 to 5. 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions, 5: neighbours only, quick and the tightest packing.
+    :param mode: Mode 5 (default): neighbours only, quick and the tightest packing. Modes 1 to 4 are deprecated: 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions.
     :param solve_msg: Boolean value for displaying solver logging.
     """
 
@@ -68,10 +69,11 @@ There are 4 modes implemented:
         gdf: gpd.GeoDataFrame,
         gap_size: float = 0.0,
         time_limit: int = 300,
-        mode: int = 1,
+        mode: int = 5,
         solve_msg: bool = True,
         compactness: float = 0.0,
         anchor: float = 0.0,
+        search_rounds: int = 0,
     ) -> None:
         """
 
@@ -82,6 +84,8 @@ There are 4 modes implemented:
         :param solve_msg:
         :param compactness: Weight of the layout width and height in the objective. 0 disables it.
         :param anchor: Weight of the pull toward each shape's position on the map. 0 disables it.
+        :param search_rounds: Mode 5 only. Rounds of local search that try the other separation axis for
+            each neighbouring pair. Tighter packing, but each round solves the problem once per pair.
         """
 
         self.gdf = gdf.copy()
@@ -89,6 +93,7 @@ There are 4 modes implemented:
         self.gap_size = gap_size
         self.compactness = compactness
         self.anchor = anchor
+        self.search_rounds = search_rounds
         self.time_limit = time_limit
         self.mode = mode
         self.solve_msg = solve_msg
@@ -104,6 +109,15 @@ There are 4 modes implemented:
 
         """
         logging.debug("method run called")
+        if self.mode in (1, 2, 3, 4):
+            warnings.warn(
+                f"Mode {self.mode} is deprecated and will be removed; mode 5 (the default) packs tighter and is faster.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+        if self.mode == 5:
+            self.search_m5()
+            return
         self.add_coord_variables()
         if self.mode == 1:
             self.add_adjacent_variables_constraints_m1()
@@ -121,10 +135,6 @@ There are 4 modes implemented:
             self.problem = p.LpProblem("Problem", p.LpMinimize)
             self.add_coord_variables()
             self.add_adjacent_variables_constraints_m4(s_dict)
-        elif self.mode == 5:
-            self.add_adjacent_variables_constraints_m5()
-            self.solve_m5()
-            return
         else:
             raise ValueError(f"Unknown mode {self.mode}, use 1, 2, 3, 4 or 5.")
 
@@ -451,16 +461,29 @@ For each geometry in the GeoDataFrame we create 2 variables:
         else:
             self.problem += self._coord_dict[i][c] - self._coord_dict[j][c] >= w
 
-    def add_adjacent_variables_constraints_m5(self) -> None:
+    def _m5_axes(self) -> dict:
+        """Separation axis for each neighbouring pair: the axis on which their map centroids are furthest apart."""
+        axes = {}
+        for i, j in sorted(self._neighbor_pairs()):
+            dx = self.gdf.at[j, "geometry"].x - self.gdf.at[i, "geometry"].x
+            dy = self.gdf.at[j, "geometry"].y - self.gdf.at[i, "geometry"].y
+            axes[(i, j)] = "x" if abs(dx) > abs(dy) else "y"
+        return axes
+
+    def add_adjacent_variables_constraints_m5(self, axes: dict = None) -> None:
         """Method to create LP variables for neighbouring pairs only (mode 5).
 
         Only pairs that touch on the map (or share a Delaunay edge) get a separation constraint and
         count in the objective. All other pairs are free, and are only kept apart if the solution
         makes them overlap (see solve_m5).
+
+        :param axes: Separation axis ("x" or "y") per pair. Defaults to the axis from the map centroids.
         """
         logging.debug("method add_adjacent_variables_constraints_m5 called")
+        if axes is None:
+            axes = self._m5_axes()
         self._modelled = set()
-        for i, j in sorted(self._neighbor_pairs()):
+        for (i, j), axis in sorted(axes.items()):
             self._modelled.add((i, j))
             h = self.problem.add_variable(f"h_{i}_{j}", lowBound=0)
             v = self.problem.add_variable(f"v_{i}_{j}", lowBound=0)
@@ -468,9 +491,7 @@ For each geometry in the GeoDataFrame we create 2 variables:
             self._distances.append(v)
 
             w = float(self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"])
-            dx = self.gdf.at[j, "geometry"].x - self.gdf.at[i, "geometry"].x
-            dy = self.gdf.at[j, "geometry"].y - self.gdf.at[i, "geometry"].y
-            self._separate(i, j, "x" if abs(dx) > abs(dy) else "y", w)
+            self._separate(i, j, axis, w)
 
             xi, xj = self._coord_dict[i]["x"], self._coord_dict[j]["x"]
             yi, yj = self._coord_dict[i]["y"], self._coord_dict[j]["y"]
@@ -480,6 +501,40 @@ For each geometry in the GeoDataFrame we create 2 variables:
             self.problem += v >= yi - yj - w
 
         self.problem += self._objective()
+
+    def _solve_m5_layout(self, axes: dict) -> float:
+        """Build and solve mode 5 from scratch with the given separation axes. Returns the objective value."""
+        self.problem = p.LpProblem("Problem", p.LpMinimize)
+        self._coord_dict = {}
+        self._distances = []
+        self.add_coord_variables()
+        self.add_adjacent_variables_constraints_m5(axes)
+        self.solve_m5()
+        return p.value(self.problem.objective)
+
+    def search_m5(self) -> None:
+        """Mode 5 with local search: try the other separation axis for each neighbouring pair.
+
+        A flip is kept when it lowers the objective. One round tries every pair once; this stops
+        after search_rounds rounds or when a round finds no improvement.
+        """
+        axes = self._m5_axes()
+        best = self._solve_m5_layout(axes)
+        best_xy = self.gdf[["_x", "_y"]].copy()
+        for _ in range(self.search_rounds):
+            improved = False
+            for pair in list(axes):
+                axes[pair] = "y" if axes[pair] == "x" else "x"
+                value = self._solve_m5_layout(axes)
+                if value < best - 1e-6:
+                    best, best_xy, improved = value, self.gdf[["_x", "_y"]].copy(), True
+                else:
+                    axes[pair] = "y" if axes[pair] == "x" else "x"
+            logging.debug(f"mode 5 search: objective {best}")
+            if not improved:
+                break
+        self.gdf[["_x", "_y"]] = best_xy
+        self.objective = best
 
     def solve_m5(self, max_rounds: int = 50) -> None:
         """Solve, then add a separation constraint for every pair that overlaps, and solve again.
@@ -515,9 +570,8 @@ For each geometry in the GeoDataFrame we create 2 variables:
         :return: Dictionary that contains all the values for all S variables.
         """
         logging.debug("method solve called")
-        self.problem.solve(
-            p.GLPK_CMD(msg=self.solve_msg, options=["--tmlim", f"{self.time_limit}"])
-        )
+        # HiGHS is installed with pip (highspy), so no separate solver install is needed.
+        self.problem.solve(p.HiGHS(msg=self.solve_msg, timeLimit=self.time_limit))
 
         if any(v.varValue is None for v in self.problem.variables()):
             raise RuntimeError(

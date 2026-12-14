@@ -11,7 +11,7 @@ A Python package for creating block or circle style cartograms.
 pip install cartogrammetry
 ```
 
-The solver needs [GLPK](https://www.gnu.org/software/glpk/) (`glpsol`) on your `PATH`, for example `apt install glpk-utils` or `conda install -c conda-forge glpk`.
+The [HiGHS](https://highs.dev/) solver comes with it, so nothing else needs to be installed.
 
 ## Usage
 
@@ -20,14 +20,24 @@ import geopandas as gpd
 from cartogrammetry.create import SquareCartogram
 
 gdf = gpd.read_file("my_regions.shp")
-cartogram = SquareCartogram(gdf=gdf, size_column="population", mode=5)
+cartogram = SquareCartogram(gdf=gdf, size_column="population", compactness=10, search_rounds=5)
 cartogram.calculate()
 cartogram.gdf.plot()
 ```
 
 Use `CircleCartogram` for circles. See `example_US_states.py` and `example_NL_municipalities.py` for full examples.
 
+### Settings
+
+- `compactness`: also keep the width and height of the layout small. `10` works well.
+- `search_rounds`: after solving, try placing each pair of neighbours side by side instead of on top of each other (or the other way round), and keep the changes that pack tighter. Each round takes about as long as solving once per pair of neighbours (a few seconds for 60 shapes), and it usually stops improving after about 5 rounds.
+- `anchor`: pull each shape toward its place on the map.
+
+On the Dutch example, the share of the bounding box that is filled goes from 0.56 (defaults) to 0.61 with `compactness=10`, and to 0.68 with `search_rounds=5` as well.
+
 ### Modes
+
+Mode 5 is the default: only neighbours are modelled, and overlaps are fixed afterwards. Modes 1 to 4 are older approaches. They are deprecated and will be removed in a later version.
 
 | Mode | What it does |
 |------|--------------|
@@ -35,12 +45,7 @@ Use `CircleCartogram` for circles. See `example_US_states.py` and `example_NL_mu
 | 2 | The solver picks the direction. Quick, but shapes may overlap. |
 | 3 | Like 2 without overlap. Slow. |
 | 4 | Like 2, then solved again with the directions fixed. |
-| 5 | Only neighbours are modelled; overlaps are fixed afterwards. Quick and the tightest packing. **Recommended.** |
-
-Optional settings:
-
-- `compactness`: also keep the width and height of the layout small.
-- `anchor`: pull each shape toward its place on the map.
+| 5 | **Default.** Only neighbours are modelled; overlaps are fixed afterwards. Quick and the tightest packing. |
 
 ## Documentation
 
