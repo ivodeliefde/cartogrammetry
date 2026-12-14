@@ -130,6 +130,25 @@ class Map:
 
                 c += 1
 
+        self.fit_figure()
+
+    def fit_figure(self):
+        """Set the figure height to the shape of the maps, so wide maps don't leave empty bands."""
+        ratios = []
+        for a in self.ax.flat:
+            if a.has_data():
+                x0, x1 = a.get_xlim()
+                y0, y1 = a.get_ylim()
+                aspect = a.get_aspect()
+                ratios.append(abs(y1 - y0) / abs(x1 - x0) * (aspect if aspect != "auto" else 1))
+        if not ratios:
+            return
+        width = self.figsize[0]
+        title_height = 1.5
+        height = width / self.ncols * max(ratios) * self.nrows + title_height
+        self.f.set_size_inches(width, height)
+        self.f.subplots_adjust(left=0, right=1, bottom=0, top=1 - title_height / height, wspace=0.02, hspace=0.02)
+
     def add_labels(self):
         """Add labels to the plot.
         """

@@ -46,6 +46,15 @@ class MapPlotTestCase(unittest.TestCase):
     def test_labels_plot(self):
         self._plot(2, labels="name")
 
+    def test_figure_fits_map_shape(self):
+        # One map that is twice as tall as wide: the figure should be taller than wide.
+        m = self._plot(1)
+        m.ax[0][0].set_xlim(0, 1)
+        m.ax[0][0].set_ylim(0, 2)
+        m.fit_figure()
+        width, height = m.f.get_size_inches()
+        self.assertGreater(height, width)
+
 
 class GetFontTestCase(unittest.TestCase):
     def setUp(self):

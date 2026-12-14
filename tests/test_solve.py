@@ -123,6 +123,16 @@ class SolverTestCase(unittest.TestCase):
                 size = gdf.at[i, "geom_size"] + gdf.at[j, "geom_size"]
                 self.assertGreaterEqual(max(abs(xi - xj), abs(yi - yj)), size - 1e-6)
 
+    def test_anchor_keeps_shapes_on_the_map(self):
+        # Shapes are already far enough apart, so a strong anchor leaves them in place.
+        pts = [Point(x * 3.0, y * 3.0) for x in range(3) for y in range(3)]
+        gdf = gpd.GeoDataFrame({"geom_size": [1.0] * 9, "_neighbors": [""] * 9}, geometry=pts)
+        s = Solver(gdf=gdf, mode=5, time_limit=60, solve_msg=False, anchor=10)
+        s.run()
+        for i, pt in enumerate(pts):
+            self.assertAlmostEqual(s.gdf.at[i, "_x"], pt.x, places=6)
+            self.assertAlmostEqual(s.gdf.at[i, "_y"], pt.y, places=6)
+
     def test_unknown_mode_raises(self):
         s = Solver(gdf=self.gdf, mode=99, solve_msg=False)
         with self.assertRaises(ValueError):

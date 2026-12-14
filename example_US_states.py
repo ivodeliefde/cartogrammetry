@@ -68,7 +68,9 @@ def main():
     square2_cg.calculate()
 
     # Plot both the original map and the cartogram side by side.
-    gdfs = [us_states, circle_cg.gdf, square_cg.gdf, square2_cg.gdf]
+    # Show only the lower 48 states on the original map.
+    lower_48 = us_states.cx[-126:-65, 23:50]
+    gdfs = [lower_48, circle_cg.gdf, square_cg.gdf, square2_cg.gdf]
     m = Map(
         gdfs=gdfs,
         title="Population per US State in 2019",
@@ -76,9 +78,6 @@ def main():
         labels="STUSPS",
     )
     m.plot()
-    # Crop the original map to the lower 48 states (plot() resets the limits).
-    m.ax[0][0].set_xlim(-126, -65)
-    m.ax[0][0].set_ylim(23, 50)
     plt.show()
 
 

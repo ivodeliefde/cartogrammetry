@@ -71,6 +71,7 @@ There are 4 modes implemented:
         mode: int = 1,
         solve_msg: bool = True,
         compactness: float = 0.0,
+        anchor: float = 0.0,
     ) -> None:
         """
 
@@ -80,12 +81,14 @@ There are 4 modes implemented:
         :param mode:
         :param solve_msg:
         :param compactness: Weight of the layout width and height in the objective. 0 disables it.
+        :param anchor: Weight of the pull toward each shape's position on the map. 0 disables it.
         """
 
         self.gdf = gdf.copy()
         self.problem = p.LpProblem("Problem", p.LpMinimize)
         self.gap_size = gap_size
         self.compactness = compactness
+        self.anchor = anchor
         self.time_limit = time_limit
         self.mode = mode
         self.solve_msg = solve_msg
@@ -150,6 +153,15 @@ For each geometry in the GeoDataFrame we create 2 variables:
     def _objective(self):
         """Distances between pairs, plus a penalty on the layout's width and height."""
         terms = list(self._distances)
+        if self.anchor > 0:
+            # Pull each shape toward its position on the map: |x_i - x0_i| + |y_i - y0_i|.
+            for i in range(self.gdf.shape[0]):
+                pt = self.gdf.at[i, "geometry"]
+                for c, c0 in (("x", float(pt.x)), ("y", float(pt.y))):
+                    d = self.problem.add_variable(f"a{c}_{i}_0", lowBound=0)
+                    self.problem += d >= self._coord_dict[i][c] - c0
+                    self.problem += d >= c0 - self._coord_dict[i][c]
+                    terms.append(self.anchor * d)
         if self.compactness > 0:
             width = self.problem.add_variable("W", lowBound=0)
             height = self.problem.add_variable("H", lowBound=0)

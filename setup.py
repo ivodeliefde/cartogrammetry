@@ -5,8 +5,8 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setuptools.setup(
     name="cartogrammetry",
-    packages=setuptools.find_packages(),
-    version="0.0.4",
+    packages=setuptools.find_packages(include=["cartogrammetry", "cartogrammetry.*"]),
+    version="0.1.0",
     author="Ivo de Liefde",
     author_email="ivodeliefde@gmail.com",
     license="MIT",

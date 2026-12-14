@@ -29,6 +29,7 @@ class Cartogram:
         mode: int = 1,
         time_limit: int = 300,
         compactness: float = 0.0,
+        anchor: float = 0.0,
     ) -> None:
         """
 
@@ -38,9 +39,11 @@ class Cartogram:
         :param mode:
         :param time_limit:
         :param compactness: Weight of the layout width and height in the solver objective. 0 disables it.
+        :param anchor: Weight of the pull toward each shape's position on the map. 0 disables it.
         """
         self.crs = gdf.crs
         self.compactness = compactness
+        self.anchor = anchor
         self.gdf_original = gdf.reset_index(drop=True)
         self._index = gdf.index
         self.gdf = self.gdf_original.to_crs(3857)
@@ -74,7 +77,11 @@ class Cartogram:
         gdf.geometry = self.offset().centroid
 
         solver = Solver(
-            gdf=gdf, mode=self.mode, time_limit=self.time_limit, compactness=self.compactness
+            gdf=gdf,
+            mode=self.mode,
+            time_limit=self.time_limit,
+            compactness=self.compactness,
+            anchor=self.anchor,
         )
         solver.run()
 
