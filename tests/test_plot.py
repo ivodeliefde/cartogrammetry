@@ -63,6 +63,15 @@ class MapPlotTestCase(unittest.TestCase):
         top, bottom = m.ax[0][0].get_gridspec().get_height_ratios()
         self.assertAlmostEqual(bottom / top, 4.0)
 
+    def test_subtitles_name_each_map(self):
+        m = Map(gdfs=[make_gdf()] * 3, title="t", subtitles=["map", "circles"])
+        m.plot()
+        titles = [a.get_title() for a in m.ax.flat]
+        self.assertEqual(titles, ["map", "circles", "", ""])
+        self.assertEqual(m.ax[0][0].title.get_fontsize(), m.subtitle_font_size)
+        # the subtitle row leaves room above the maps
+        self.assertGreater(m.f.subplotpars.hspace, 0.02)
+
 
 class FontTestCase(unittest.TestCase):
     def tearDown(self):

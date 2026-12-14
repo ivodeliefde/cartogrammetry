@@ -78,6 +78,12 @@ def main():
         title="Population per US State in 2019",
         column="pop_2019",
         labels="STUSPS",
+        subtitles=[
+            "Map (lower 48 states)",
+            "Circles sized by population",
+            "Squares sized by population",
+            "Compact squares (compactness=10, search_rounds=5)",
+        ],
     )
     m.plot()
     plt.show()

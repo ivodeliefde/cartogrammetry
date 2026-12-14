@@ -35,7 +35,7 @@ def main():
     # Inspect the data
     print(nl_muni.info(""))
 
-    # Initialize a circle style cartogram for inhabitants per state in 2019.
+    # Initialize the cartograms. Without size_column, each shape is sized by its area.
     circle_cg = CircleCartogram(
         gdf=nl_muni,
         time_limit=60,  # Maximum seconds per solve.
@@ -62,6 +62,12 @@ def main():
         gdfs=gdfs,
         title="Municipalities in the Netherlands",
         column="log_inhabitants",
+        subtitles=[
+            "Map (colour: inhabitants, log scale)",
+            "Circles sized by area",
+            "Squares sized by area",
+            "Compact squares (compactness=10, search_rounds=5)",
+        ],
     )
     m.plot()
     plt.show()

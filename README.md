@@ -25,7 +25,7 @@ cartogram.calculate()
 cartogram.gdf.plot()
 ```
 
-Use `CircleCartogram` for circles. See `example_US_states.py` and `example_NL_municipalities.py` for full examples.
+Use `CircleCartogram` for circles. To compare maps side by side, `cartogrammetry.plot.Map` plots several GeoDataFrames in a grid, with `subtitles` to say what each one shows. See `example_US_states.py` and `example_NL_municipalities.py` for full examples.
 
 Use data in a projected CRS (in metres), such as a national grid or an equal-area
 projection. The cartogram comes back in the CRS of the input. If the input is in

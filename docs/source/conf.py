@@ -22,8 +22,12 @@ project = "Cartogrammetry"
 copyright = "2020, Ivo de Liefde"
 author = "Ivo de Liefde"
 
-# The full version, including alpha/beta/rc tags
-release = "0.1.0"
+# The full version, read from pyproject.toml so it can't go out of date
+import tomllib
+
+with open(os.path.join(os.path.dirname(__file__), "..", "..", "pyproject.toml"), "rb") as f:
+    release = tomllib.load(f)["project"]["version"]
+version = release
 
 
 # -- General configuration ---------------------------------------------------

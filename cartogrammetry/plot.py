@@ -19,6 +19,7 @@ class Map:
     :param title: Title to add to the plot.
     :param column: Name of dataframe column to use for determining fill colours per feature.
     :param labels: Name of dataframe column to use for adding annotations per feature.
+    :param subtitles: One title per map, in the same order as gdfs, to say what each map shows.
     """
 
     def __init__(
@@ -27,6 +28,7 @@ class Map:
         title: str = "Cartogram",
         column: str = None,
         labels: str = None,
+        subtitles: list = None,
     ) -> None:
         """
 
@@ -34,12 +36,14 @@ class Map:
         :param title:
         :param column:
         :param labels:
+        :param subtitles:
         """
 
         self.gdfs = gdfs
         self.title = title
         self.column = column
         self.labels = labels
+        self.subtitles = subtitles or []
 
         # Plot configuration
         self.ncols = 2
@@ -51,6 +55,7 @@ class Map:
         self.title_font_path = os.path.join(FONT_DIR, "Slabo27px-Regular.ttf")
         self.title_font_size = 35
         self.title_font_properties = fm.FontProperties(fname=self.title_font_path)
+        self.subtitle_font_size = 20
 
         # Label configuration
         self.label_colour = "#EBEBEB"
@@ -77,6 +82,12 @@ class Map:
                         )
                     else:
                         self.gdfs[c].plot(ax=self.ax[i][j], alpha=self.alpha, **kwargs)
+
+                if c < len(self.subtitles) and self.subtitles[c]:
+                    # fontproperties carries its own size, so set the size on a copy
+                    font = self.title_font_properties.copy()
+                    font.set_size(self.subtitle_font_size)
+                    self.ax[i][j].set_title(self.subtitles[c], fontproperties=font)
 
                 # Remove the axes
                 self.ax[i][j].axis("off")
@@ -107,10 +118,16 @@ class Map:
         row_ratios = [r or fill for r in row_ratios]
         width = self.figsize[0]
         title_height = 1.5
-        height = width / self.ncols * sum(row_ratios) + title_height
+        # room above every row for the subtitles
+        subtitle_height = 0.6 if any(self.subtitles) else 0.0
+        row_heights = [width / self.ncols * r for r in row_ratios]
+        height = sum(row_heights) + title_height + subtitle_height * self.nrows
         self.ax[0][0].get_gridspec().set_height_ratios(row_ratios)
         self.f.set_size_inches(width, height)
-        self.f.subplots_adjust(left=0, right=1, bottom=0, top=1 - title_height / height, wspace=0.02, hspace=0.02)
+        # hspace is a fraction of the average row height
+        hspace = 0.02 + subtitle_height / (sum(row_heights) / len(row_heights))
+        top = 1 - (title_height + subtitle_height) / height
+        self.f.subplots_adjust(left=0, right=1, bottom=0, top=top, wspace=0.02, hspace=hspace)
 
     def add_labels(self):
         """Add labels to the plot.
