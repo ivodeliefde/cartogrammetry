@@ -24,11 +24,49 @@ Creating a cartogram
    cartogram.calculate()
    cartogram.gdf.plot()
 
-Use :class:`~cartogrammetry.create.CircleCartogram` for circles and
-:class:`~cartogrammetry.create.SquareCartogram` for squares. After
+Use :class:`~cartogrammetry.create.CircleCartogram` for circles,
+:class:`~cartogrammetry.create.SquareCartogram` for squares and
+:class:`~cartogrammetry.create.HexagonCartogram` for hexagons. After
 ``calculate()``, ``cartogram.gdf`` holds one shape per region, with the
 columns of the input. Without ``size_column``, each shape is sized by the area
 of its region.
+
+Hexagons
+--------
+
+Squares are kept apart left-right or up-down. Hexagons are kept apart along one
+of their three edge directions (0, 60 or 120 degrees), so neighbours can sit
+diagonally against each other, like in a honeycomb. The hexagons are
+pointy-top. All settings below work for hexagons too.
+
+Tile grid maps
+--------------
+
+:class:`~cartogrammetry.create.GridCartogram` gives every region one cell of
+the same size, on a hexagon or square grid. The size of a cell doesn't show a
+value, so use colour for that. Small regions get as much room as large ones.
+
+.. code-block:: python
+
+   from cartogrammetry.create import GridCartogram
+
+   grid = GridCartogram(gdf=gdf, tile="hexagon")  # or tile="square"
+   grid.calculate()
+   grid.gdf.plot(column="population")
+
+How it works:
+
+1. The cell size is chosen so that about as many cells fit inside the outline
+   of the map as there are regions. Narrow water, such as between islands and
+   the coast, counts as land.
+2. Every region gets its own cell. Together, the regions move as little as
+   possible: the sum of the squared distances between each region and its cell
+   is the smallest. Cells outside the outline are only used when needed, so the
+   grid keeps the shape of the map.
+
+Regions on land far from the rest, such as Alaska and Hawaii, stay near their
+own place. Leave them out for a compact grid. Neighbours on the map usually,
+but not always, touch on the grid.
 
 Coordinate reference system
 ---------------------------
@@ -46,6 +84,8 @@ squares into rectangles. Project it first:
 
 Settings
 --------
+
+These apply to the square, circle and hexagon cartograms.
 
 ``size_column``
    Numeric column that sets the size of each shape. Defaults to the area of

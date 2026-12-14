@@ -10,6 +10,7 @@
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
+import datetime
 import os
 import sys
 
@@ -19,7 +20,7 @@ sys.setrecursionlimit(1500)
 # -- Project information -----------------------------------------------------
 
 project = "Cartogrammetry"
-copyright = "2020, Ivo de Liefde"
+copyright = f"2020-{datetime.date.today().year}, Ivo de Liefde"
 author = "Ivo de Liefde"
 
 # The full version, read from pyproject.toml so it can't go out of date

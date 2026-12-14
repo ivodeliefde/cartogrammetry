@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 for name in logging.root.manager.loggerDict:
     logging.getLogger(name).setLevel(logging.ERROR)
 
-from cartogrammetry.create import CircleCartogram, SquareCartogram
+from cartogrammetry.create import CircleCartogram, GridCartogram, HexagonCartogram, SquareCartogram
 from cartogrammetry.plot import Map
 
 
@@ -65,14 +65,24 @@ def main():
         compactness=10,  # Also keep the layout's width and height small.
         search_rounds=5,  # Try other neighbour placements for a tighter packing.
     )
+    hexagon_cg = HexagonCartogram(
+        gdf=us_states,
+        size_column="pop_2019",
+        time_limit=60,  # Maximum seconds per solve.
+    )
+    # A tile grid gives every state one equal hexagon; the population shows only in the colour.
+    # It uses the lower 48 states, because Alaska, Hawaii and Puerto Rico would sit far away.
+    grid_cg = GridCartogram(gdf=lower_48, tile="hexagon")
 
     # Calculate the cartogram geometries.
     circle_cg.calculate()
     square_cg.calculate()
     square2_cg.calculate()
+    hexagon_cg.calculate()
+    grid_cg.calculate()
 
     # Plot both the original map and the cartogram side by side.
-    gdfs = [lower_48, circle_cg.gdf, square_cg.gdf, square2_cg.gdf]
+    gdfs = [lower_48, circle_cg.gdf, square_cg.gdf, square2_cg.gdf, hexagon_cg.gdf, grid_cg.gdf]
     m = Map(
         gdfs=gdfs,
         title="Population per US State in 2019",
@@ -83,6 +93,8 @@ def main():
             "Circles sized by population",
             "Squares sized by population",
             "Compact squares (compactness=10, search_rounds=5)",
+            "Hexagons sized by population",
+            "Hexagon tile grid (lower 48, one tile per state)",
         ],
     )
     m.plot()

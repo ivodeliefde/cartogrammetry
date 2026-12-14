@@ -138,6 +138,52 @@ class SolverTestCase(unittest.TestCase):
         self.assertLessEqual(searched.objective, plain.objective + 1e-6)
         self._assert_no_overlap(searched, gdf)
 
+    def _assert_no_hexagon_overlap(self, s, gdf):
+        # pointy-top hexagons are apart when they are apart along one of the edge normals
+        for i in range(len(gdf)):
+            for j in range(i + 1, len(gdf)):
+                xi, yi = solved_xy(s, i)
+                xj, yj = solved_xy(s, j)
+                w = gdf.at[i, "geom_size"] + gdf.at[j, "geom_size"]
+                apart = max(
+                    abs(math.cos(math.radians(a)) * (xj - xi) + math.sin(math.radians(a)) * (yj - yi))
+                    for a in (0, 60, 120)
+                )
+                self.assertGreaterEqual(apart, w - 1e-6)
+
+    def test_hexagons_have_no_overlap(self):
+        gdf = self._grid()
+        s = Solver(gdf=gdf, time_limit=60, solve_msg=False, shape="hexagon")
+        s.run()
+        self._assert_no_hexagon_overlap(s, gdf)
+
+    def test_hexagon_search_packs_at_least_as_tight(self):
+        gdf = self._grid()
+        plain = Solver(gdf=gdf, time_limit=60, solve_msg=False, shape="hexagon")
+        plain.run()
+        searched = Solver(gdf=gdf, time_limit=60, solve_msg=False, shape="hexagon", search_rounds=1)
+        searched.run()
+        self.assertLessEqual(searched.objective, plain.objective + 1e-6)
+        self._assert_no_hexagon_overlap(searched, gdf)
+
+    def test_hexagon_neighbours_touch_along_a_hexagon_edge(self):
+        # two touching shapes side by side end up exactly one hexagon width apart along x
+        gdf = gpd.GeoDataFrame(
+            {"geom_size": [1.0, 1.0], "_neighbors": ["1", "0"]}, geometry=[Point(0, 0), Point(5, 0)]
+        )
+        s = Solver(gdf=gdf, time_limit=60, solve_msg=False, shape="hexagon")
+        s.run()
+        (x0, y0), (x1, y1) = solved_xy(s, 0), solved_xy(s, 1)
+        self.assertAlmostEqual(math.hypot(x1 - x0, y1 - y0), 2.0, places=6)
+
+    def test_unknown_shape_raises(self):
+        with self.assertRaises(ValueError):
+            Solver(gdf=self.gdf, shape="star")
+
+    def test_hexagons_need_mode_five(self):
+        with self.assertRaises(ValueError):
+            Solver(gdf=self.gdf, mode=1, shape="hexagon")
+
     def test_default_mode_is_five(self):
         self.assertEqual(Solver(gdf=self.gdf).mode, 5)
 

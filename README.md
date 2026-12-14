@@ -1,6 +1,6 @@
 # Cartogrammetry
 
-A Python package for creating block or circle style cartograms.
+A Python package for creating square, circle or hexagon cartograms, and tile grid maps.
 
 ![US states](https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_us_states.png?raw=true)
 ![Dutch municipalities](https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_nl_municipalities.png?raw=true)
@@ -25,13 +25,29 @@ cartogram.calculate()
 cartogram.gdf.plot()
 ```
 
-Use `CircleCartogram` for circles. To compare maps side by side, `cartogrammetry.plot.Map` plots several GeoDataFrames in a grid, with `subtitles` to say what each one shows. See `example_US_states.py` and `example_NL_municipalities.py` for full examples.
+Use `CircleCartogram` for circles and `HexagonCartogram` for hexagons. To compare maps side by side, `cartogrammetry.plot.Map` plots several GeoDataFrames in a grid, with `subtitles` to say what each one shows. See `example_US_states.py` and `example_NL_municipalities.py` for full examples.
 
 Use data in a projected CRS (in metres), such as a national grid or an equal-area
 projection. The cartogram comes back in the CRS of the input. If the input is in
 degrees (for example EPSG:4326), it is solved in Web Mercator and converted back
 to degrees, which squeezes circles into ovals and squares into rectangles.
 Project it first, for example with `gdf.to_crs(5070)` for the United States.
+
+### Tile grid maps
+
+`GridCartogram` gives every region one cell of the same size, on a hexagon or square grid. The size
+of a cell doesn't show a value, so use colour for that. Small regions get as much room as large ones.
+
+```python
+from cartogrammetry.create import GridCartogram
+
+grid = GridCartogram(gdf=gdf, tile="hexagon")  # or tile="square"
+grid.calculate()
+grid.gdf.plot(column="population")
+```
+
+The grid follows the outline of the map, and each region gets a free cell near its own place.
+Regions far from the rest (Alaska, Hawaii) stay where they are, so leave them out for a compact grid.
 
 ### Settings
 

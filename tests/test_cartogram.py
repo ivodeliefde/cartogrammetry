@@ -5,7 +5,7 @@ import numpy as np
 from shapely.geometry import box
 
 from cartogrammetry.cartogram import Cartogram
-from cartogrammetry.create import CircleCartogram, SquareCartogram
+from cartogrammetry.create import CircleCartogram, HexagonCartogram, SquareCartogram
 
 
 def make_gdf(index=None):
@@ -105,6 +105,25 @@ class CalculateTestCase(unittest.TestCase):
         cg.calculate()
         self.assertEqual(cg.gdf.crs.to_epsg(), 4326)
 
+    def test_hexagon_output_has_no_overlap(self):
+        cg = HexagonCartogram(make_gdf().to_crs(28992), size_column="pop", time_limit=60)
+        cg.calculate()
+        geoms = list(cg.gdf.geometry)
+        self.assertTrue(all(len(g.exterior.coords) == 7 for g in geoms))
+        for i in range(3):
+            for j in range(i + 1, 3):
+                self.assertLess(geoms[i].intersection(geoms[j]).area, 1e-6 * geoms[i].area)
+
+    def test_calculate_twice_keeps_projected_input(self):
+        # a projected input is used as it is, so calculating must not overwrite it
+        gdf = make_gdf().to_crs(28992)
+        cg = SquareCartogram(gdf, size_column="pop", time_limit=60)
+        cg.calculate()
+        first = cg.gdf.geometry.area.to_numpy()
+        cg.calculate()
+        np.testing.assert_allclose(cg.gdf.geometry.area.to_numpy(), first)
+        self.assertTrue(all(g.geom_type == "Polygon" for g in cg.gdf_original.geometry))
+
     def test_calculate_twice_gives_same_result(self):
         cg = CircleCartogram(make_gdf(), size_column="pop", time_limit=60)
         cg.calculate()
@@ -125,7 +144,7 @@ class CompactTestCase(unittest.TestCase):
         return np.array([0.0, d, 0.0]), np.array([0.0, 0.0, d])
 
     def test_compact_keeps_shapes_apart(self):
-        for shape in ("square", "circle"):
+        for shape in ("square", "circle", "hexagon"):
             with self.subTest(shape=shape):
                 cg = self._layout(shape)
                 xs, ys = cg.compact(*self._spread_start(cg))
@@ -136,6 +155,12 @@ class CompactTestCase(unittest.TestCase):
                         if shape == "circle":
                             dist = np.hypot(xs[i] - xs[j], ys[i] - ys[j])
                             self.assertGreaterEqual(dist, w - 1e-6)
+                        elif shape == "hexagon":
+                            apart = max(
+                                abs(np.cos(np.radians(a)) * (xs[i] - xs[j]) + np.sin(np.radians(a)) * (ys[i] - ys[j]))
+                                for a in (0, 60, 120)
+                            )
+                            self.assertGreaterEqual(apart, w - 1e-6)
                         else:
                             far = abs(xs[i] - xs[j]) >= w - 1e-6 or abs(ys[i] - ys[j]) >= w - 1e-6
                             self.assertTrue(far)

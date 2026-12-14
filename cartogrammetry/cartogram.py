@@ -8,7 +8,7 @@ import geopandas as gpd
 from shapely.affinity import translate
 from tqdm.auto import tqdm
 
-from .solve import Solver
+from .solve import DIRECTIONS, Solver
 
 
 class Cartogram:
@@ -62,8 +62,9 @@ class Cartogram:
         A projected CRS is kept as it is, so the shapes stay aligned with the map. Only a
         geographic CRS (in degrees) is converted to Web Mercator.
         """
+        # a copy, so calculating doesn't overwrite the input geometries
         if self.crs is None or not self.crs.is_geographic:
-            return self.gdf_original
+            return self.gdf_original.copy()
         return self.gdf_original.to_crs(3857)
 
     def to_output_crs(self) -> None:
@@ -102,6 +103,8 @@ class Cartogram:
             compactness=self.compactness,
             anchor=self.anchor,
             search_rounds=self.search_rounds,
+            # circles are packed as their bounding squares
+            shape="hexagon" if self.shape == "hexagon" else "square",
         )
         solver.run()
 
@@ -163,7 +166,12 @@ class Cartogram:
         """Which shapes overlap a shape at (x, y) with half-size w."""
         if self.shape == "circle":
             return np.hypot(x - xs, y - ys) < w
-        return (np.abs(x - xs) < w) & (np.abs(y - ys) < w)
+        # same-orientation polygons overlap when they overlap along every edge normal
+        hit = np.ones(len(xs), dtype=bool)
+        for a in DIRECTIONS[self.shape]:
+            ux, uy = round(float(np.cos(np.radians(a))), 12), round(float(np.sin(np.radians(a))), 12)
+            hit &= np.abs(ux * (x - xs) + uy * (y - ys)) < w
+        return hit
 
     def calculate_size(self) -> None:
         """Calculate the size for each geometry based on a numeric column.

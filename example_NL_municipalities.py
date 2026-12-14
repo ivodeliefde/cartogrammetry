@@ -5,7 +5,7 @@ import geopandas as gpd
 import numpy as np
 import matplotlib.pyplot as plt
 
-from cartogrammetry.create import CircleCartogram, SquareCartogram
+from cartogrammetry.create import CircleCartogram, GridCartogram, HexagonCartogram, SquareCartogram
 from cartogrammetry.plot import Map
 
 
@@ -50,14 +50,22 @@ def main():
         compactness=10,  # Also keep the layout's width and height small.
         search_rounds=5,  # Try other neighbour placements for a tighter packing.
     )
+    hexagon_cg = HexagonCartogram(
+        gdf=nl_muni,
+        time_limit=60,  # Maximum seconds per solve.
+    )
+    # A tile grid gives every municipality one equal square; the colour shows the inhabitants.
+    grid_cg = GridCartogram(gdf=nl_muni, tile="square")
 
     # Calculate the cartogram geometries.
     circle_cg.calculate()
     square_cg.calculate()
     square2_cg.calculate()
+    hexagon_cg.calculate()
+    grid_cg.calculate()
 
     # Plot both the original map and the cartogram side by side.
-    gdfs = [nl_muni, circle_cg.gdf, square_cg.gdf, square2_cg.gdf]
+    gdfs = [nl_muni, circle_cg.gdf, square_cg.gdf, square2_cg.gdf, hexagon_cg.gdf, grid_cg.gdf]
     m = Map(
         gdfs=gdfs,
         title="Municipalities in the Netherlands",
@@ -67,6 +75,8 @@ def main():
             "Circles sized by area",
             "Squares sized by area",
             "Compact squares (compactness=10, search_rounds=5)",
+            "Hexagons sized by area",
+            "Square tile grid (one tile per municipality)",
         ],
     )
     m.plot()

@@ -1,16 +1,17 @@
 Cartogrammetry |version|
 ========================
 
-A Python package for creating block or circle style cartograms from a
+A Python package for creating cartograms from a
 `GeoPandas <https://geopandas.org/>`__ GeoDataFrame. Each region becomes a
-square or a circle, sized by a column such as population, and placed so that
-neighbours stay next to each other.
+square, a circle or a hexagon, sized by a column such as population, and placed
+so that neighbours stay next to each other. It also makes tile grid maps, where
+every region gets one cell of the same size.
 
 .. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_us_states.png?raw=true
-   :alt: US states as a map, as circles and as squares sized by population
+   :alt: US states as a map, as circles, squares and hexagons sized by population, and as a hexagon tile grid
 
 .. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_nl_municipalities.png?raw=true
-   :alt: Dutch municipalities as a map, as circles and as squares sized by area
+   :alt: Dutch municipalities as a map, as circles, squares and hexagons sized by area, and as a square tile grid
 
 .. toctree::
    :maxdepth: 2

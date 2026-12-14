@@ -5,10 +5,18 @@
 """
 import itertools
 import logging
+import math
 import warnings
 import geopandas as gpd
 import pulp as p
 import shapely
+
+# Directions (in degrees) along which two shapes can be kept apart. Two shapes with the same
+# orientation don't overlap when they are far enough apart along one of their edge normals:
+# x or y for squares, and 0, 60 or 120 degrees for pointy-top hexagons.
+DIRECTIONS = {"square": (0.0, 90.0), "hexagon": (0.0, 60.0, 120.0)}
+# Half the width and half the height of each shape, as a multiple of geom_size.
+EXTENTS = {"square": (1.0, 1.0), "hexagon": (1.0, 2 / math.sqrt(3))}
 
 
 class Solver:
@@ -54,7 +62,9 @@ There are 5 modes implemented. Mode 5 is the default; modes 1 to 4 are deprecate
     - Mode 2: A variable S is created with a value between 0 and 1 to determine the most optimal horizontal or vertical position for adjacent geometries. The result is allowed to have overlapping geometries.
     - Mode 3: Similar to mode 2, but user an integer variable (MIP) instead of a float. This reduces overlap but takes more time to solve.
     - Mode 4: Similar to mode 2, but after the initial solved result the variable S is rounded and added to the problem as a constant.
-    - Mode 5: Like mode 1, but only for neighbours (pairs that touch on the map or share a Delaunay edge). Other pairs are only kept apart when the solution makes them overlap; the problem is then solved again. Tightest packing and fast. With search_rounds > 0, a local search tries the other separation axis for each neighbouring pair and keeps the changes that lower the objective.
+    - Mode 5: Like mode 1, but only for neighbours (pairs that touch on the map or share a Delaunay edge). Other pairs are only kept apart when the solution makes them overlap; the problem is then solved again. Tightest packing and fast. With search_rounds > 0, a local search tries the other separation axes for each neighbouring pair and keeps the changes that lower the objective.
+
+Mode 5 also packs hexagons (shape="hexagon"). Squares are kept apart along x or y; pointy-top hexagons along one of their three edge normals, at 0, 60 or 120 degrees. For each direction u the distance between p_i and p_j is u . (p_j - p_i), and constraints 1 to 4 apply to it in the same way.
 
 
     :param gdf: Geodataframe to optimize.
@@ -62,6 +72,7 @@ There are 5 modes implemented. Mode 5 is the default; modes 1 to 4 are deprecate
     :param time_limit: The maximum time allowed to find a solution. If exceeded the best solution at that time is returned.
     :param mode: Mode 5 (default): neighbours only, quick and the tightest packing. Modes 1 to 4 are deprecated: 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions.
     :param solve_msg: Boolean value for displaying solver logging.
+    :param shape: "square" (default, also used for circles) or "hexagon". Mode 5 only.
     """
 
     def __init__(
@@ -74,6 +85,7 @@ There are 5 modes implemented. Mode 5 is the default; modes 1 to 4 are deprecate
         compactness: float = 0.0,
         anchor: float = 0.0,
         search_rounds: int = 0,
+        shape: str = "square",
     ) -> None:
         """
 
@@ -84,9 +96,14 @@ There are 5 modes implemented. Mode 5 is the default; modes 1 to 4 are deprecate
         :param solve_msg:
         :param compactness: Weight of the layout width and height in the objective. 0 disables it.
         :param anchor: Weight of the pull toward each shape's position on the map. 0 disables it.
-        :param search_rounds: Mode 5 only. Rounds of local search that try the other separation axis for
+        :param search_rounds: Mode 5 only. Rounds of local search that try the other separation axes for
             each neighbouring pair. Tighter packing, but each round solves the problem once per pair.
+        :param shape: "square" (default, also used for circles) or "hexagon". Mode 5 only.
         """
+        if shape not in DIRECTIONS:
+            raise ValueError(f"Unknown shape {shape!r}, use 'square' or 'hexagon'.")
+        if shape != "square" and mode != 5:
+            raise ValueError(f"shape={shape!r} needs mode 5.")
 
         self.gdf = gdf.copy()
         self.problem = p.LpProblem("Problem", p.LpMinimize)
@@ -97,6 +114,13 @@ There are 5 modes implemented. Mode 5 is the default; modes 1 to 4 are deprecate
         self.time_limit = time_limit
         self.mode = mode
         self.solve_msg = solve_msg
+        self.shape = shape
+        # unit vectors; rounded so 90 degrees is exactly (0, 1)
+        self.directions = [
+            (round(math.cos(math.radians(a)), 12), round(math.sin(math.radians(a)), 12))
+            for a in DIRECTIONS[shape]
+        ]
+        self.extent = EXTENTS[shape]
 
         self._coord_dict = {}
         self._distances = []
@@ -177,8 +201,8 @@ For each geometry in the GeoDataFrame we create 2 variables:
             height = self.problem.add_variable("H", lowBound=0)
             for i in range(self.gdf.shape[0]):
                 r = float(self.gdf.at[i, "geom_size"])
-                self.problem += self._coord_dict[i]["x"] + r <= width
-                self.problem += self._coord_dict[i]["y"] + r <= height
+                self.problem += self._coord_dict[i]["x"] + r * self.extent[0] <= width
+                self.problem += self._coord_dict[i]["y"] + r * self.extent[1] <= height
             terms.append(self.compactness * (width + height))
         return p.lpSum(terms)
 
@@ -453,21 +477,36 @@ For each geometry in the GeoDataFrame we create 2 variables:
             pairs.add((0, 1))
         return pairs
 
-    def _separate(self, i: int, j: int, axis: str, w: float) -> None:
-        """Keep i and j apart by at least w along one axis, in the order of their input centroids."""
-        c = "x" if axis == "x" else "y"
-        if getattr(self.gdf.at[j, "geometry"], c) > getattr(self.gdf.at[i, "geometry"], c):
-            self.problem += self._coord_dict[j][c] - self._coord_dict[i][c] >= w
+    def _project(self, k: int, x, y):
+        """Position along direction k: works for numbers and for LP variables."""
+        ux, uy = self.directions[k]
+        return ux * x + uy * y
+
+    def _centroid_offset(self, i: int, j: int, k: int) -> float:
+        """Distance from i to j along direction k, measured between their map centroids."""
+        gi, gj = self.gdf.at[i, "geometry"], self.gdf.at[j, "geometry"]
+        return self._project(k, gj.x - gi.x, gj.y - gi.y)
+
+    def _position(self, i: int, k: int):
+        """LP expression for the position of shape i along direction k."""
+        return self._project(k, self._coord_dict[i]["x"], self._coord_dict[i]["y"])
+
+    def _separate(self, i: int, j: int, k: int, w: float) -> None:
+        """Keep i and j apart by at least w along direction k, in the order of their input centroids."""
+        if self._centroid_offset(i, j, k) > 0:
+            self.problem += self._position(j, k) - self._position(i, k) >= w
         else:
-            self.problem += self._coord_dict[i][c] - self._coord_dict[j][c] >= w
+            self.problem += self._position(i, k) - self._position(j, k) >= w
 
     def _m5_axes(self) -> dict:
-        """Separation axis for each neighbouring pair: the axis on which their map centroids are furthest apart."""
+        """Separation direction for each neighbouring pair: the one along which their map centroids are furthest apart.
+
+        Directions are indexes into self.directions (for squares 0 is x and 1 is y). Ties go to the last direction.
+        """
         axes = {}
+        n = len(self.directions)
         for i, j in sorted(self._neighbor_pairs()):
-            dx = self.gdf.at[j, "geometry"].x - self.gdf.at[i, "geometry"].x
-            dy = self.gdf.at[j, "geometry"].y - self.gdf.at[i, "geometry"].y
-            axes[(i, j)] = "x" if abs(dx) > abs(dy) else "y"
+            axes[(i, j)] = max(range(n), key=lambda k: (abs(self._centroid_offset(i, j, k)), k))
         return axes
 
     def add_adjacent_variables_constraints_m5(self, axes: dict = None) -> None:
@@ -477,28 +516,24 @@ For each geometry in the GeoDataFrame we create 2 variables:
         count in the objective. All other pairs are free, and are only kept apart if the solution
         makes them overlap (see solve_m5).
 
-        :param axes: Separation axis ("x" or "y") per pair. Defaults to the axis from the map centroids.
+        :param axes: Separation direction (index into self.directions) per pair. Defaults to the
+            direction from the map centroids.
         """
         logging.debug("method add_adjacent_variables_constraints_m5 called")
         if axes is None:
             axes = self._m5_axes()
         self._modelled = set()
-        for (i, j), axis in sorted(axes.items()):
+        for (i, j), k in sorted(axes.items()):
             self._modelled.add((i, j))
-            h = self.problem.add_variable(f"h_{i}_{j}", lowBound=0)
-            v = self.problem.add_variable(f"v_{i}_{j}", lowBound=0)
-            self._distances.append(h)
-            self._distances.append(v)
-
             w = float(self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"])
-            self._separate(i, j, axis, w)
+            self._separate(i, j, k, w)
 
-            xi, xj = self._coord_dict[i]["x"], self._coord_dict[j]["x"]
-            yi, yj = self._coord_dict[i]["y"], self._coord_dict[j]["y"]
-            self.problem += h >= xj - xi - w
-            self.problem += h >= xi - xj - w
-            self.problem += v >= yj - yi - w
-            self.problem += v >= yi - yj - w
+            # distance beyond touching along every direction, so neighbours also line up
+            for d in range(len(self.directions)):
+                gap = self.problem.add_variable(f"d{d}_{i}_{j}", lowBound=0)
+                self._distances.append(gap)
+                self.problem += gap >= self._position(j, d) - self._position(i, d) - w
+                self.problem += gap >= self._position(i, d) - self._position(j, d) - w
 
         self.problem += self._objective()
 
@@ -513,9 +548,9 @@ For each geometry in the GeoDataFrame we create 2 variables:
         return p.value(self.problem.objective)
 
     def search_m5(self) -> None:
-        """Mode 5 with local search: try the other separation axis for each neighbouring pair.
+        """Mode 5 with local search: try the other separation directions for each neighbouring pair.
 
-        A flip is kept when it lowers the objective. One round tries every pair once; this stops
+        A change is kept when it lowers the objective. One round tries every pair once; this stops
         after search_rounds rounds or when a round finds no improvement.
         """
         axes = self._m5_axes()
@@ -524,12 +559,16 @@ For each geometry in the GeoDataFrame we create 2 variables:
         for _ in range(self.search_rounds):
             improved = False
             for pair in list(axes):
-                axes[pair] = "y" if axes[pair] == "x" else "x"
-                value = self._solve_m5_layout(axes)
-                if value < best - 1e-6:
-                    best, best_xy, improved = value, self.gdf[["_x", "_y"]].copy(), True
-                else:
-                    axes[pair] = "y" if axes[pair] == "x" else "x"
+                current = axes[pair]
+                for other in range(len(self.directions)):
+                    if other == current:
+                        continue
+                    axes[pair] = other
+                    value = self._solve_m5_layout(axes)
+                    if value < best - 1e-6:
+                        best, best_xy, improved = value, self.gdf[["_x", "_y"]].copy(), True
+                        current = other
+                axes[pair] = current
             logging.debug(f"mode 5 search: objective {best}")
             if not improved:
                 break
@@ -539,10 +578,11 @@ For each geometry in the GeoDataFrame we create 2 variables:
     def solve_m5(self, max_rounds: int = 50) -> None:
         """Solve, then add a separation constraint for every pair that overlaps, and solve again.
 
-        Repeats until no shapes overlap. A new constraint uses the axis on which the pair is
+        Repeats until no shapes overlap. A new constraint uses the direction along which the pair is
         already furthest apart, so it changes the layout as little as possible.
         """
         size = self.gdf["geom_size"].to_numpy(dtype=float)
+        n_dir = len(self.directions)
         for _ in range(max_rounds):
             self.solve()
             xs = self.gdf["_x"].to_numpy(dtype=float)
@@ -552,12 +592,15 @@ For each geometry in the GeoDataFrame we create 2 variables:
                 if (i, j) in self._modelled:
                     continue
                 w = float(size[i] + size[j] + self.gap_size)
-                dx, dy = abs(xs[j] - xs[i]), abs(ys[j] - ys[i])
-                if dx < w - 1e-6 and dy < w - 1e-6:
+                offsets = [self._project(k, xs[j] - xs[i], ys[j] - ys[i]) for k in range(n_dir)]
+                if all(abs(o) < w - 1e-6 for o in offsets):
                     self._modelled.add((i, j))
-                    c = "x" if dx >= dy else "y"
-                    a, b = (i, j) if (xs if c == "x" else ys)[j] >= (xs if c == "x" else ys)[i] else (j, i)
-                    self.problem += self._coord_dict[b][c] - self._coord_dict[a][c] >= w
+                    # on ties take the first direction (x for squares)
+                    k = max(range(n_dir), key=lambda d: (abs(offsets[d]), -d))
+                    if offsets[k] >= 0:
+                        self.problem += self._position(j, k) - self._position(i, k) >= w
+                    else:
+                        self.problem += self._position(i, k) - self._position(j, k) >= w
                     added += 1
             logging.debug(f"mode 5: {added} overlapping pairs added")
             if added == 0:

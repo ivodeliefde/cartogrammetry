@@ -13,6 +13,12 @@ cartogram
 .. automodule:: cartogrammetry.cartogram
    :members:
 
+grid
+----
+
+.. automodule:: cartogrammetry.grid
+   :members:
+
 plot
 ----
 
