@@ -17,7 +17,7 @@ class Cartogram:
     :param gdf: GeoDataFrame with polygon features to create a cartogram from.
     :param size_column: Numeric dataframe column to use for scaling the cartogram.
     :param time_limit: The maximum time allowed to find a solution. If exceeded the best solution at that time is returned.
-    :param mode: Mode 1, 2 or 3. Corresponds to 1: quick method but suboptimal, 2: quick, optimal, but with overlapping geometries, 3: optimal, no overlapping geometries, but slow.
+    :param mode: Mode 1 to 5. 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions, 5: neighbours only, quick and the tightest packing.
     """
 
     shape = "square"

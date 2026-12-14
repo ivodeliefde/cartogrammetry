@@ -5,6 +5,7 @@ from unittest import mock
 import pandas as pd
 import geopandas as gpd
 from shapely import wkt
+from shapely.geometry import Point
 
 from cartogrammetry.solve import Solver
 
@@ -96,8 +97,34 @@ class SolverTestCase(unittest.TestCase):
         self.assertTrue("_x" in s.gdf.columns)
         self.assertTrue("_y" in s.gdf.columns)
 
+    def test_mode_five_neighbors_touch(self):
+        s = self._run(mode=5, gap_size=0)
+        for i in range(s.gdf.shape[0]):
+            for n in s.gdf.at[i, "_neighbors"].split(","):
+                xi, yi = solved_xy(s, i)
+                xn, yn = solved_xy(s, int(n))
+                size = s.gdf.loc[[i, int(n)], "geom_size"].sum()
+                self.assertAlmostEqual(max(abs(xi - xn), abs(yi - yn)), size, places=6)
+
+    def test_mode_five_has_no_overlap(self):
+        # A 4x4 grid where no shape touches another on the map, so every pair relies on
+        # Delaunay edges or on the overlap check.
+        pts = [Point(x * 3.0, y * 3.0) for x in range(4) for y in range(4)]
+        gdf = gpd.GeoDataFrame(
+            {"geom_size": [1.0 + (k % 3) for k in range(16)], "_neighbors": [""] * 16},
+            geometry=pts,
+        )
+        s = Solver(gdf=gdf, mode=5, time_limit=60, solve_msg=False)
+        s.run()
+        for i in range(16):
+            for j in range(i + 1, 16):
+                xi, yi = solved_xy(s, i)
+                xj, yj = solved_xy(s, j)
+                size = gdf.at[i, "geom_size"] + gdf.at[j, "geom_size"]
+                self.assertGreaterEqual(max(abs(xi - xj), abs(yi - yj)), size - 1e-6)
+
     def test_unknown_mode_raises(self):
-        s = Solver(gdf=self.gdf, mode=5, solve_msg=False)
+        s = Solver(gdf=self.gdf, mode=99, solve_msg=False)
         with self.assertRaises(ValueError):
             s.run()
 

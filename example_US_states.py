@@ -45,20 +45,21 @@ def main():
     circle_cg = CircleCartogram(
         gdf=us_states,
         size_column="pop_2019",
-        mode=2,
-        time_limit=60,  # The total amount of seconds the model is allowed to run. Useful for working with mode 3.
+        mode=5,
+        time_limit=60,  # Maximum seconds per solve.
     )
     square_cg = SquareCartogram(
         gdf=us_states,
         size_column="pop_2019",
-        mode=1,
-        time_limit=60,  # The total amount of seconds the model is allowed to run. Useful for working with mode 3.
+        mode=5,
+        time_limit=60,  # Maximum seconds per solve.
     )
     square2_cg = SquareCartogram(
         gdf=us_states,
         size_column="pop_2019",
-        mode=4,
-        time_limit=60,  # The total amount of seconds the model is allowed to run. Useful for working with mode 3.
+        mode=5,
+        time_limit=60,  # Maximum seconds per solve.
+        compactness=10,  # Also keep the layout's width and height small.
     )
 
     # Calculate the cartogram geometries.

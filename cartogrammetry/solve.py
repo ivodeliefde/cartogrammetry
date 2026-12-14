@@ -7,6 +7,7 @@ import itertools
 import logging
 import geopandas as gpd
 import pulp as p
+import shapely
 
 
 class Solver:
@@ -52,12 +53,13 @@ There are 4 modes implemented:
     - Mode 2: A variable S is created with a value between 0 and 1 to determine the most optimal horizontal or vertical position for adjacent geometries. The result is allowed to have overlapping geometries.
     - Mode 3: Similar to mode 2, but user an integer variable (MIP) instead of a float. This reduces overlap but takes more time to solve.
     - Mode 4: Similar to mode 2, but after the initial solved result the variable S is rounded and added to the problem as a constant.
+    - Mode 5: Like mode 1, but only for neighbours (pairs that touch on the map or share a Delaunay edge). Other pairs are only kept apart when the solution makes them overlap; the problem is then solved again. Tightest packing and fast.
 
 
     :param gdf: Geodataframe to optimize.
     :param gap_size: The minimum length in meters between non-adjacent geometries.
     :param time_limit: The maximum time allowed to find a solution. If exceeded the best solution at that time is returned.
-    :param mode: Mode 1, 2 or 3. Corresponds to 1: quick method but suboptimal, 2: quick, optimal, but with overlapping geometries, 3: optimal, no overlapping geometries, but slow.
+    :param mode: Mode 1 to 5. 1: quick but suboptimal, 2: quick, but shapes may overlap, 3: no overlap, but slow, 4: mode 2 with rounded directions, 5: neighbours only, quick and the tightest packing.
     :param solve_msg: Boolean value for displaying solver logging.
     """
 
@@ -116,8 +118,12 @@ There are 4 modes implemented:
             self.problem = p.LpProblem("Problem", p.LpMinimize)
             self.add_coord_variables()
             self.add_adjacent_variables_constraints_m4(s_dict)
+        elif self.mode == 5:
+            self.add_adjacent_variables_constraints_m5()
+            self.solve_m5()
+            return
         else:
-            raise ValueError(f"Unknown mode {self.mode}, use 1, 2, 3 or 4.")
+            raise ValueError(f"Unknown mode {self.mode}, use 1, 2, 3, 4 or 5.")
 
         self.solve()
 
@@ -401,6 +407,95 @@ For each geometry in the GeoDataFrame we create 2 variables:
 
         # Define the objective
         self.problem += self._objective()
+
+    def _neighbor_pairs(self) -> set:
+        """Pairs (i, j), i < j, that touch on the map or are joined by a Delaunay edge.
+
+        The Delaunay edges keep shapes without touching neighbours (islands) connected to the rest.
+        """
+        pairs = set()
+        for i in range(self.gdf.shape[0]):
+            for n in self.gdf.at[i, "_neighbors"].split(","):
+                if n != "" and int(n) != i:
+                    pairs.add((min(i, int(n)), max(i, int(n))))
+
+        points = list(self.gdf.geometry)
+        lookup = {(pt.x, pt.y): i for i, pt in enumerate(points)}
+        if len(lookup) >= 3:
+            edges = shapely.delaunay_triangles(shapely.MultiPoint(points), only_edges=True)
+            for edge in edges.geoms:
+                a, b = (lookup.get(c) for c in edge.coords)
+                if a is not None and b is not None and a != b:
+                    pairs.add((min(a, b), max(a, b)))
+        elif len(points) == 2:
+            pairs.add((0, 1))
+        return pairs
+
+    def _separate(self, i: int, j: int, axis: str, w: float) -> None:
+        """Keep i and j apart by at least w along one axis, in the order of their input centroids."""
+        c = "x" if axis == "x" else "y"
+        if getattr(self.gdf.at[j, "geometry"], c) > getattr(self.gdf.at[i, "geometry"], c):
+            self.problem += self._coord_dict[j][c] - self._coord_dict[i][c] >= w
+        else:
+            self.problem += self._coord_dict[i][c] - self._coord_dict[j][c] >= w
+
+    def add_adjacent_variables_constraints_m5(self) -> None:
+        """Method to create LP variables for neighbouring pairs only (mode 5).
+
+        Only pairs that touch on the map (or share a Delaunay edge) get a separation constraint and
+        count in the objective. All other pairs are free, and are only kept apart if the solution
+        makes them overlap (see solve_m5).
+        """
+        logging.debug("method add_adjacent_variables_constraints_m5 called")
+        self._modelled = set()
+        for i, j in sorted(self._neighbor_pairs()):
+            self._modelled.add((i, j))
+            h = self.problem.add_variable(f"h_{i}_{j}", lowBound=0)
+            v = self.problem.add_variable(f"v_{i}_{j}", lowBound=0)
+            self._distances.append(h)
+            self._distances.append(v)
+
+            w = float(self.gdf.at[i, "geom_size"] + self.gdf.at[j, "geom_size"])
+            dx = self.gdf.at[j, "geometry"].x - self.gdf.at[i, "geometry"].x
+            dy = self.gdf.at[j, "geometry"].y - self.gdf.at[i, "geometry"].y
+            self._separate(i, j, "x" if abs(dx) > abs(dy) else "y", w)
+
+            xi, xj = self._coord_dict[i]["x"], self._coord_dict[j]["x"]
+            yi, yj = self._coord_dict[i]["y"], self._coord_dict[j]["y"]
+            self.problem += h >= xj - xi - w
+            self.problem += h >= xi - xj - w
+            self.problem += v >= yj - yi - w
+            self.problem += v >= yi - yj - w
+
+        self.problem += self._objective()
+
+    def solve_m5(self, max_rounds: int = 50) -> None:
+        """Solve, then add a separation constraint for every pair that overlaps, and solve again.
+
+        Repeats until no shapes overlap. A new constraint uses the axis on which the pair is
+        already furthest apart, so it changes the layout as little as possible.
+        """
+        size = self.gdf["geom_size"].to_numpy(dtype=float)
+        for _ in range(max_rounds):
+            self.solve()
+            xs = self.gdf["_x"].to_numpy(dtype=float)
+            ys = self.gdf["_y"].to_numpy(dtype=float)
+            added = 0
+            for i, j in self._pairs():
+                if (i, j) in self._modelled:
+                    continue
+                w = float(size[i] + size[j] + self.gap_size)
+                dx, dy = abs(xs[j] - xs[i]), abs(ys[j] - ys[i])
+                if dx < w - 1e-6 and dy < w - 1e-6:
+                    self._modelled.add((i, j))
+                    c = "x" if dx >= dy else "y"
+                    a, b = (i, j) if (xs if c == "x" else ys)[j] >= (xs if c == "x" else ys)[i] else (j, i)
+                    self.problem += self._coord_dict[b][c] - self._coord_dict[a][c] >= w
+                    added += 1
+            logging.debug(f"mode 5: {added} overlapping pairs added")
+            if added == 0:
+                return
+        raise RuntimeError(f"Mode 5 still has overlapping shapes after {max_rounds} rounds.")
 
     def solve(self) -> dict:
         """Method to solve for the optimal location of geometries given an input Geodataframe with a size column.

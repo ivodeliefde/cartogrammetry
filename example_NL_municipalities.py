@@ -38,18 +38,19 @@ def main():
     # Initialize a circle style cartogram for inhabitants per state in 2019.
     circle_cg = CircleCartogram(
         gdf=nl_muni,
-        mode=2,
-        time_limit=60,  # The total amount of seconds the model is allowed to run. Useful for working with mode 3.
+        mode=5,
+        time_limit=60,  # Maximum seconds per solve.
     )
     square_cg = SquareCartogram(
         gdf=nl_muni,
-        mode=1,
-        time_limit=60,  # The total amount of seconds the model is allowed to run. Useful for working with mode 3.
+        mode=5,
+        time_limit=60,  # Maximum seconds per solve.
     )
     square2_cg = SquareCartogram(
         gdf=nl_muni,
-        mode=4,
-        time_limit=60,  # The total amount of seconds the model is allowed to run. Useful for working with mode 3.
+        mode=5,
+        time_limit=60,  # Maximum seconds per solve.
+        compactness=10,  # Also keep the layout's width and height small.
     )
 
     # Calculate the cartogram geometries.
