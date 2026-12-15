@@ -10,8 +10,11 @@ every region gets one cell of the same size.
 .. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_us_states.png?raw=true
    :alt: US states as a map, as circles, squares and hexagons sized by population, and as a hexagon tile grid
 
-.. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_nl_municipalities.png?raw=true
-   :alt: Dutch municipalities as a map, as circles, squares and hexagons sized by area, and as a square tile grid
+.. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_nl_zuid_holland.png?raw=true
+   :alt: Municipalities of Zuid-Holland as a map, as circles, squares and hexagons sized by area, and as a square tile grid
+
+.. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_de_states.png?raw=true
+   :alt: German states as a map, as circles, squares and hexagons sized by inhabitants, and as a hexagon tile grid, coloured by former East and West Germany
 
 .. toctree::
    :maxdepth: 2
