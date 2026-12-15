@@ -68,12 +68,14 @@ def main():
     m = Map(
         gdfs=gdfs,
         title="Inhabitants per German state in 2025",
-        # A column with text is coloured by category: here the former East and West Germany.
-        column="part",
+        # The shapes are sized by inhabitants, so the colour shows something else: inhabitants per km².
+        column="density",
         labels="abbr",
-        cmap="Set2",  # A colour map with a fixed list of colours suits categories.
+        cmap="OrRd",
+        # A log scale, because the city states are 20 to 60 times as dense as Mecklenburg-Vorpommern.
+        scale="log",
         legend=True,
-        legend_title="Part of Germany before 1990",
+        legend_title="Inhabitants per km² (31 December 2025, log scale)",
         subtitles=[
             "Map",
             "Circles sized by inhabitants",

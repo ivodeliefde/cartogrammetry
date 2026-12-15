@@ -104,10 +104,6 @@ ZH_ABBREVIATIONS = {
     "Zwijndrecht": "ZWI",
 }
 
-# The states of the former GDR. Berlin was split, so it gets its own category.
-DE_EAST = {"BB", "MV", "SN", "ST", "TH"}
-
-
 def download(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=300) as response:
         return response.read()
@@ -156,12 +152,12 @@ def german_states() -> gpd.GeoDataFrame:
             path = archive.extract(name, tmp)
         states = gpd.read_file(path, layer="vg250_lan")
     # GF 4: land areas only (without the coastal waters and Lake Constance).
-    states = states[states.GF == 4].rename(columns={"LKZ": "abbr", "GEN": "name", "EWZ": "inhabitants"})
-    states["part"] = [
-        "Berlin" if s == "BE" else "Former East" if s in DE_EAST else "Former West" for s in states.abbr
-    ]
+    states = states[states.GF == 4].rename(
+        columns={"LKZ": "abbr", "GEN": "name", "EWZ": "inhabitants", "KFL": "area_km2"}
+    )
+    states["density"] = (states.inhabitants / states.area_km2).round(1)
     states["geometry"] = states.geometry.simplify(100)
-    columns = ["abbr", "name", "inhabitants", "part", "geometry"]
+    columns = ["abbr", "name", "inhabitants", "area_km2", "density", "geometry"]
     return states[columns].sort_values("abbr").reset_index(drop=True)
 
 

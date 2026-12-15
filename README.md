@@ -94,8 +94,8 @@ m.plot()
 plt.show()
 ```
 
-A column with text is coloured by category, as in the German example (former East and West
-Germany); a colour map with a fixed list of colours, such as `"Set2"` or `"tab10"`, suits that best.
+A column with text is coloured by category; a colour map with a fixed list of colours, such as
+`"Set2"` or `"tab10"`, suits that best.
 Labels are dark on light colours and light on dark colours.
 
 ## Sample data

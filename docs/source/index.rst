@@ -14,7 +14,7 @@ every region gets one cell of the same size.
    :alt: Municipalities of Zuid-Holland as a map, as circles, squares and hexagons sized by area, and as a square tile grid
 
 .. image:: https://github.com/ivodeliefde/cartogrammetry/blob/main/imgs/readme_de_states.png?raw=true
-   :alt: German states as a map, as circles, squares and hexagons sized by inhabitants, and as a hexagon tile grid, coloured by former East and West Germany
+   :alt: German states as a map, as circles, squares and hexagons sized by inhabitants, and as a hexagon tile grid, coloured by inhabitants per km²
 
 .. toctree::
    :maxdepth: 2

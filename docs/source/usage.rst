@@ -180,10 +180,8 @@ Colours
    One legend below the maps: a colour bar for numbers, or a coloured box per
    category. The title defaults to the column name.
 
-A column with text (or True/False) is coloured by category, as in the German
-example, which colours the states by former East and West Germany. A colour map
-with a fixed list of colours, such as ``"Set2"`` or ``"tab10"``, suits that
-best. Labels are dark on light colours and light on dark colours.
+A column with text (or True/False) is coloured by category. A colour map with a
+fixed list of colours, such as ``"Set2"`` or ``"tab10"``, suits that best. Labels are dark on light colours and light on dark colours.
 
 Examples
 --------
@@ -197,7 +195,7 @@ squares, hexagons and a tile grid:
   area and coloured by inhabitants on a log scale, labelled with three letter
   abbreviations.
 - ``example_DE_states.py``: German states sized by inhabitants and coloured by
-  category.
+  inhabitants per km² on a log scale.
 
 ``sample_data/prepare_sample_data.py`` downloads and prepares their data: US
 Census Bureau boundaries and population estimates (2024), CBS and Kadaster data
