@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cartogrammetry"
-version = "0.1.0"
+version = "0.2.0"
 description = "A Python package for creating square, circle or hexagon cartograms, and tile grid maps."
 readme = "README.md"
 license = "MIT"
